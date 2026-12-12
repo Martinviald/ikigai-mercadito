@@ -5,3 +5,5 @@ tarjetas/
 .DS_Store
 *.log
 .deployment-id
+.claude/worktrees/
+apps-script/.clasp.json
