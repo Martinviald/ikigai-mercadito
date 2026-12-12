@@ -771,6 +771,10 @@ var PREGUNTAS = {
   numero_cuenta: 'Número de cuenta',
   correo_transferencia: 'Correo para transferencias',
   autorizacion: 'Autorización',
+  // En el formulario real, los datos de la cuenta se piden en una sola
+  // pregunta de texto libre. Como cada persona los escribe en otro orden, no
+  // se reparten solos: quedan en Notas internas para pasarlos a sus columnas.
+  cuenta_libre: 'Cuenta bancaria',
 };
 var CAMPOS_FORMULARIO = ['nombre', 'rubro', 'mision', 'logo', 'color', 'whatsapp', 'instagram', 'web'];
 var CAMPOS_TRANSFERENCIA = ['titular', 'rut', 'banco', 'tipo_cuenta', 'numero_cuenta', 'correo_transferencia'];
@@ -929,7 +933,7 @@ function leerRespuesta_(resp) {
     if (Array.isArray(v)) return clave === 'logo' && v.length ? 'https://drive.google.com/file/d/' + v[0] + '/view' : v.join(', ');
     return String(v).trim();
   };
-  var r = { persona: valor('persona'), fecha: resp.getTimestamp() };
+  var r = { persona: valor('persona'), fecha: resp.getTimestamp(), cuenta_libre: valor('cuenta_libre').replace(/\s*\n\s*/g, ' / ') };
   CAMPOS_FORMULARIO.forEach(function (c) { r[c] = valor(c); });
   r.transferencia = /^s[ií]/i.test(valor('quiere_transferencia'));
   if (r.transferencia) CAMPOS_TRANSFERENCIA.forEach(function (c) { r[c] = valor(c); });
@@ -995,6 +999,9 @@ function traerRespuestas() {
         cambios[i] = cambios[i] || {};
         nota = 'Formulario ' + fecha + ': actualizó sus datos' + (r.persona ? ' (' + r.persona + ')' : '');
         actualizadas++;
+      }
+      if (r.transferencia && r.cuenta_libre) {
+        nota += ' · Cuenta bancaria (pásala a sus columnas): ' + r.cuenta_libre;
       }
       CAMPOS_FORMULARIO.concat(r.transferencia ? CAMPOS_TRANSFERENCIA : []).forEach(function (c) {
         if (r[c] && cols[c]) { fila[cols[c] - 1] = r[c]; cambios[i][c] = true; }

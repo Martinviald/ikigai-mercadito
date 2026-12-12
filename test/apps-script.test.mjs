@@ -853,3 +853,23 @@ test('doGet sigue respondiendo igual después de agregar doPost', () => {
   assert.deepEqual(Object.keys(r).sort(), ['emprendimientos', 'no_disponibles', 'publicado_en', 'version']);
   assert.ok(!JSON.stringify(r).includes('ana@ejemplo.cl'), 'los correos de la comunidad nunca salen por doGet');
 });
+
+test('traerRespuestas(): la cuenta escrita en texto libre ("Cuenta bancaria") queda en Notas internas', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  borrarFila(estado, 2);
+  borrarFila(estado, 3);
+  ctx.crearFormulario();
+  const P = ctx.PREGUNTAS;
+  estado.respuestasForm.push({ fecha: new Date('2026-12-13T10:00:00Z'), valores: {
+    [P.nombre]: 'Fran del Solar', [P.mision]: 'Collage y pintura', [P.whatsapp]: '+56991613037',
+    [P.quiere_transferencia]: 'Sí', [P.cuenta_libre]: 'Francisca del Solar\n10319072-k\nBanco Falabella\nCuenta corriente\n19811035492',
+    [P.autorizacion]: ['Autorizo…'],
+  } });
+  ctx.traerRespuestas();
+  const f = leerFila(ctx, estado, 2);
+  assert.equal(f.nombre, 'Fran del Solar');
+  assert.equal(f.titular, '', 'no se adivina qué línea es qué');
+  assert.match(f.notas, /Cuenta bancaria \(pásala a sus columnas\): Francisca del Solar \/ 10319072-k \/ Banco Falabella \/ Cuenta corriente \/ 19811035492$/);
+  assert.match(ultimaAlerta(estado).mensaje, /1 emprendimiento\(s\) nuevo/);
+});
