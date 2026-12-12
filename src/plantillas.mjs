@@ -1,0 +1,321 @@
+// Plantillas HTML. Todo lo que viene de la planilla pasa por escapar().
+
+import { siWhatsapp, siInstagram } from 'simple-icons';
+import { escapar as e } from './utiles.mjs';
+
+export const SITIO = {
+  nombre: 'Mercadito IKIGAI',
+  comunidad: 'IKIGAI Women',
+  webComunidad: 'https://ikigaiwoman.cl/',
+  instagramComunidad: 'https://www.instagram.com/ikigai.women/',
+};
+
+// ---------------------------------------------------------------- íconos
+
+const svgMarca = (icono) =>
+  `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${icono.path}" fill="currentColor"/></svg>`;
+const svgTrazo = (cuerpo) =>
+  `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${cuerpo}</svg>`;
+
+export const ICONOS = {
+  whatsapp: svgMarca(siWhatsapp),
+  instagram: svgMarca(siInstagram),
+  web: svgTrazo('<circle cx="12" cy="12" r="9.2"/><path d="M2.8 12h18.4"/><path d="M12 2.8c2.5 2.6 3.8 5.7 3.8 9.2s-1.3 6.6-3.8 9.2c-2.5-2.6-3.8-5.7-3.8-9.2S9.5 5.4 12 2.8z"/>'),
+  copiar: svgTrazo('<rect x="8.5" y="8.5" width="12" height="12" rx="2.6"/><path d="M15.5 8.5V6.1A2.6 2.6 0 0 0 12.9 3.5H6.1A2.6 2.6 0 0 0 3.5 6.1v6.8a2.6 2.6 0 0 0 2.6 2.6h2.4"/>'),
+  listo: svgTrazo('<path d="M4.5 12.5l4.8 4.8L19.5 7"/>'),
+  flecha: svgTrazo('<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>'),
+  volver: svgTrazo('<path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/>'),
+  buscar: svgTrazo('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'),
+  imprimir: svgTrazo('<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/>'),
+};
+
+// ---------------------------------------------------------------- base
+
+/**
+ * Esqueleto común. `acento` define las variables de color de la ficha; en el
+ * resto de las páginas manda el musgo de IKIGAI.
+ */
+export function pagina({ titulo, descripcion, cuerpo, ctx, acento, noindex, og, canonica, clase = '', scripts = [] }) {
+  const vars = acento
+    ? ` style="--a-claro:${acento.claro};--a-oscuro:${acento.oscuro};--a-base:${acento.base}"`
+    : '';
+  const v = ctx.versionAssets;
+  return `<!DOCTYPE html>
+<html lang="es-CL"${vars}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${e(titulo)}</title>
+<meta name="description" content="${e(descripcion)}">
+${noindex ? '<meta name="robots" content="noindex, nofollow">\n' : ''}<meta name="theme-color" content="${acento ? acento.claro : '#546038'}">
+${canonica ? `<link rel="canonical" href="${e(canonica)}">\n` : ''}<meta property="og:type" content="website">
+<meta property="og:site_name" content="${e(SITIO.nombre)}">
+<meta property="og:title" content="${e(titulo)}">
+<meta property="og:description" content="${e(descripcion)}">
+${og ? `<meta property="og:image" content="${e(og)}">\n` : ''}${canonica ? `<meta property="og:url" content="${e(canonica)}">\n` : ''}<link rel="icon" href="/assets/img/favicon.png">
+<link rel="apple-touch-icon" href="/assets/img/favicon.png">
+<link rel="preload" href="/assets/fuentes/fraunces-300-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fuentes/karla-400-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/estilo.css?v=${v}">
+${scripts.map((s) => `<script src="/assets/${s}?v=${v}" defer></script>`).join('\n')}
+</head>
+<body class="${clase}">
+${cuerpo}
+</body>
+</html>
+`;
+}
+
+function barra() {
+  return `<header class="barra">
+  <a class="barra-marca" href="/" aria-label="${e(SITIO.nombre)}: ver todos los emprendimientos">
+    <i class="marca" aria-hidden="true"></i><span class="u">${e(SITIO.nombre)}</span>
+  </a>
+</header>`;
+}
+
+function pie({ conVolver = true } = {}) {
+  return `<footer class="pie">
+  ${conVolver ? `<a class="pie-volver" href="/">${ICONOS.volver}<span>Ver todos los emprendimientos</span></a>` : ''}
+  <div class="pie-firma">
+    <i class="logo-ikigai" aria-hidden="true"></i>
+    <p>Parte del <strong>${e(SITIO.nombre)}</strong>, una iniciativa de la comunidad
+    <a href="${SITIO.webComunidad}">${e(SITIO.comunidad)}</a>.</p>
+  </div>
+</footer>`;
+}
+
+function logoTile(f, { clase = 'logo-tile', carga = 'eager' } = {}) {
+  if (f.logo) {
+    return `<div class="${clase}"><img src="${f.logo.src}" srcset="${f.logo.src} 1x, ${f.logo.src2x} 2x" alt="Logo de ${e(f.nombre)}" width="240" height="${Math.round(240 / f.logo.proporcion)}" loading="${carga}" decoding="async"></div>`;
+  }
+  return `<div class="${clase} sin-logo" aria-hidden="true"><span>${e(f.iniciales)}</span></div>`;
+}
+
+// ---------------------------------------------------------------- ficha
+
+function botonesContacto(f) {
+  const c = f.contacto;
+  const botones = [];
+  if (c.whatsapp) {
+    const msj = encodeURIComponent(`Hola, te escribo desde el ${SITIO.nombre}.`);
+    botones.push(`<a class="accion" href="https://wa.me/${c.whatsapp.numero}?text=${msj}" rel="noopener">
+      ${ICONOS.whatsapp}<span class="accion-txt"><span class="accion-et">WhatsApp</span><span class="accion-sub">${e(c.whatsapp.visible)}</span></span></a>`);
+  }
+  if (c.instagram) {
+    botones.push(`<a class="accion" href="https://www.instagram.com/${e(c.instagram)}/" rel="noopener">
+      ${ICONOS.instagram}<span class="accion-txt"><span class="accion-et">Instagram</span><span class="accion-sub">@${e(c.instagram)}</span></span></a>`);
+  }
+  if (c.web) {
+    botones.push(`<a class="accion" href="${e(c.web)}" rel="noopener">
+      ${ICONOS.web}<span class="accion-txt"><span class="accion-et">Sitio web</span><span class="accion-sub">${e(c.webVisible)}</span></span></a>`);
+  }
+  if (!botones.length) return '';
+  return `<nav class="acciones n${botones.length}" aria-label="Contacto">
+    ${botones.join('\n    ')}
+  </nav>`;
+}
+
+function tarjetaTransferencia(f) {
+  const t = f.transferencia;
+  if (!t) return '';
+  const fila = (et, valor, copiar) => `<div class="dato">
+        <dt>${et}</dt>
+        <dd><span class="dato-v">${e(valor)}</span>${
+          copiar
+            ? `<button type="button" class="mini" data-copiar="${e(copiar)}" data-aviso="${e(et)} copiado" aria-label="Copiar ${e(et.toLowerCase())}">${ICONOS.copiar}</button>`
+            : ''
+        }</dd>
+      </div>`;
+  return `<section class="transfer" id="transferencia" aria-labelledby="t-titulo">
+    <header class="transfer-cab">
+      <h2 id="t-titulo">Datos de transferencia</h2>
+      <p>Cópialos y pégalos en la app de tu banco.</p>
+    </header>
+    <dl class="datos">
+      ${fila('Nombre', t.titular)}
+      ${fila('RUT', t.rut, t.rut)}
+      ${fila('Banco', t.banco)}
+      ${fila('Tipo de cuenta', t.tipo)}
+      ${fila('Número de cuenta', t.numero, t.numero)}
+      ${t.correo ? fila('Correo', t.correo, t.correo) : ''}
+    </dl>
+    <button type="button" class="copiar" data-copiar="${e(f.textoCopiar)}" data-aviso="¡Copiado!">
+      <span class="copiar-ico">${ICONOS.copiar}</span><span class="copiar-txt">Copiar datos</span>
+    </button>
+  </section>`;
+}
+
+export function paginaFicha(f, ctx) {
+  const url = `${ctx.sitio}/e/${f.codigo}`;
+  const desc = f.mision
+    ? f.mision.replace(/\s+/g, ' ').slice(0, 155)
+    : `${f.nombre}${f.rubro ? ` · ${f.rubro}` : ''}. Contacto y datos de transferencia en el ${SITIO.nombre}.`;
+  const cuerpo = `${barra()}
+<main class="ficha-main">
+  <section class="cabecera">
+    ${logoTile(f)}
+    <h1>${e(f.nombre)}</h1>
+    ${f.rubro ? `<p class="rubro u">${e(f.rubro)}</p>` : ''}
+    ${f.mision ? `<p class="mision">${e(f.mision)}</p>` : ''}
+  </section>
+  ${botonesContacto(f)}
+  ${tarjetaTransferencia(f)}
+</main>
+${pie()}
+<div class="aviso" role="status" aria-live="polite"></div>`;
+  return pagina({
+    titulo: `${f.nombre} · ${SITIO.nombre}`,
+    descripcion: desc,
+    cuerpo,
+    ctx,
+    acento: f.acentos,
+    // Las fichas tienen datos bancarios: que no salgan en Google.
+    noindex: true,
+    og: f.logo ? ctx.sitio + f.logo.og : ctx.sitio + '/assets/img/og-mercadito.png',
+    canonica: url,
+    clase: 'p-ficha',
+    scripts: ['copiar.js'],
+  });
+}
+
+// ---------------------------------------------------------------- índice
+
+export function paginaIndice(fichas, ctx) {
+  const buscador = fichas.length > 12;
+  const tarjetas = fichas
+    .map(
+      (f) => `<li style="--a-claro:${f.acentos.claro};--a-oscuro:${f.acentos.oscuro}" data-buscar="${e(
+        `${f.nombre} ${f.rubro}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''),
+      )}">
+      <a class="tarjeta" href="/e/${f.codigo}">
+        ${logoTile(f, { clase: 'tarjeta-logo', carga: 'lazy' })}
+        <span class="tarjeta-nombre">${e(f.nombre)}</span>
+        ${f.rubro ? `<span class="tarjeta-rubro">${e(f.rubro)}</span>` : ''}
+      </a>
+    </li>`,
+    )
+    .join('\n    ');
+
+  const contenido = fichas.length
+    ? `${
+        buscador
+          ? `<div class="buscador">
+    <label class="vh" for="buscar">Buscar emprendimiento</label>
+    ${ICONOS.buscar}
+    <input id="buscar" type="search" placeholder="Busca por nombre o rubro" autocomplete="off" enterkeyhint="search">
+  </div>`
+          : ''
+      }
+  <ul class="grilla" role="list">
+    ${tarjetas}
+  </ul>
+  <p class="sin-resultados" hidden>No hay emprendimientos con ese nombre. Prueba con otra palabra.</p>`
+    : `<div class="vacio">
+    <p class="d">Muy pronto</p>
+    <p>Estamos preparando el directorio de emprendedoras del mercadito. Vuelve en unos días.</p>
+    <a class="enlace" href="${SITIO.webComunidad}">Conoce IKIGAI Women ${ICONOS.flecha}</a>
+  </div>`;
+
+  const cuerpo = `<header class="indice-cab">
+  <a class="indice-logo" href="${SITIO.webComunidad}" aria-label="${e(SITIO.comunidad)}"><i class="logo-ikigai" aria-hidden="true"></i></a>
+  <p class="u">Comunidad ${e(SITIO.comunidad)}</p>
+  <h1 class="d">mercadito ikigai</h1>
+  <p class="lede">Emprendimientos de nuestra comunidad. Toca uno para ver su contacto y sus datos de transferencia.</p>
+  ${fichas.length ? `<p class="cuenta u">${fichas.length} ${fichas.length === 1 ? 'emprendimiento' : 'emprendimientos'}</p>` : ''}
+</header>
+<main class="indice-main">
+  ${contenido}
+</main>
+${pie({ conVolver: false })}`;
+  return pagina({
+    titulo: `${SITIO.nombre} · Emprendimientos de la comunidad ${SITIO.comunidad}`,
+    descripcion: 'Emprendimientos de la comunidad IKIGAI Women: contacto, redes y datos de transferencia de cada una.',
+    cuerpo,
+    ctx,
+    og: ctx.sitio + '/assets/img/og-mercadito.png',
+    canonica: ctx.sitio + '/',
+    clase: 'p-indice',
+    scripts: buscador ? ['buscar.js'] : [],
+  });
+}
+
+// ---------------------------------------------------------------- avisos
+
+function paginaAviso({ titulo, texto, ctx, codigo }) {
+  const cuerpo = `${barra()}
+<main class="aviso-main">
+  <i class="marca grande" aria-hidden="true"></i>
+  <h1 class="d">${e(titulo)}</h1>
+  <p>${texto}</p>
+  <a class="boton" href="/">Ver todos los emprendimientos ${ICONOS.flecha}</a>
+</main>
+${pie({ conVolver: false })}`;
+  return pagina({
+    titulo: `${titulo} · ${SITIO.nombre}`,
+    descripcion: titulo,
+    cuerpo,
+    ctx,
+    noindex: true,
+    canonica: codigo ? `${ctx.sitio}/e/${codigo}` : null,
+    clase: 'p-aviso',
+  });
+}
+
+export function paginaNoDisponible(codigo, ctx) {
+  return paginaAviso({
+    titulo: 'Este emprendimiento no está disponible',
+    texto: 'Puede que esté actualizando sus datos o que ya no participe del mercadito. Mientras tanto, puedes conocer a las demás emprendedoras.',
+    ctx,
+    codigo,
+  });
+}
+
+export function pagina404(ctx) {
+  return paginaAviso({
+    titulo: 'No encontramos esta página',
+    texto: 'Revisa que la dirección esté bien escrita o escanea de nuevo el código QR.',
+    ctx,
+  });
+}
+
+// ---------------------------------------------------------------- tarjetas QR
+
+function tarjetaQR(f, svgQR, ctx) {
+  const corta = `${ctx.sitio.replace(/^https?:\/\//, '')}/e/${f.codigo}`;
+  return `<article class="qr-tarjeta" style="--a-claro:${f.acentos.claro};--a-oscuro:${f.acentos.claro}">
+    <header class="qr-cab"><i class="marca" aria-hidden="true"></i><span class="u">${e(SITIO.nombre)}</span></header>
+    <div class="qr-id">
+      ${logoTile(f, { clase: 'qr-logo' })}
+      <h2>${e(f.nombre)}</h2>
+    </div>
+    <div class="qr-codigo">${svgQR}</div>
+    <p class="qr-llamado">Escanea para ver mis datos<br>de transferencia y contacto</p>
+    <p class="qr-url">${e(corta)}</p>
+  </article>`;
+}
+
+export function paginaTarjetas(items, ctx, { titulo, sola = false }) {
+  const cuerpo = `<div class="qr-barra no-imprimir">
+  <div>
+    <p class="u">${e(SITIO.nombre)} · tarjetas QR</p>
+    <h1>${e(titulo)}</h1>
+    <p>Imprime en tamaño real. Cada tarjeta mide 9 × 13 cm. El QR no cambia aunque cambien los datos del emprendimiento.</p>
+  </div>
+  <div class="qr-botones">
+    <button type="button" class="boton" onclick="print()">${ICONOS.imprimir} Imprimir</button>
+    ${sola ? `<a class="boton sec" href="/qr/${items[0].f.codigo}.png" download="qr-${items[0].f.codigo}.png">Descargar solo el QR (PNG)</a>` : ''}
+  </div>
+</div>
+<main class="qr-hoja${sola ? ' sola' : ''}">
+  ${items.map(({ f, svg }) => tarjetaQR(f, svg, ctx)).join('\n  ')}
+</main>`;
+  return pagina({
+    titulo: `${titulo} · tarjetas QR`,
+    descripcion: 'Tarjetas QR para imprimir.',
+    cuerpo,
+    ctx,
+    noindex: true,
+    clase: 'p-qr',
+  });
+}

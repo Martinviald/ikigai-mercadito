@@ -1,0 +1,106 @@
+# Construye el sitio con lo publicado en la planilla y lo sube a GitHub Pages.
+#
+# Se dispara:
+#   - al apretar "Publicar cambios" en la planilla (si tiene token de GitHub),
+#   - cada 10 minutos, pero solo construye si la planilla tiene una
+#     publicación más nueva que la del sitio (si no, termina en segundos),
+#   - con cada push a main, y a mano desde la pestaña Actions.
+#
+# Si el build falla (planilla con errores, Google caído), no se publica nada y
+# el sitio sigue mostrando la última versión buena.
+
+name: Publicar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '*/10 * * * *'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  SITIO_URL: https://mercadito.ikigaiwoman.cl
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      publicar: ${{ steps.comparar.outputs.publicar }}
+    steps:
+      - name: ¿Hay una publicación nueva en la planilla?
+        id: comparar
+        env:
+          ENDPOINT: ${{ secrets.MERCADITO_ENDPOINT }}
+          EVENTO: ${{ github.event_name }}
+        run: |
+          if [ "$EVENTO" != "schedule" ]; then
+            echo "publicar=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -z "$ENDPOINT" ]; then
+            echo "La planilla todavía no está conectada (falta el secreto MERCADITO_ENDPOINT)."
+            echo "publicar=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          planilla=$(curl -fsSL --max-time 30 "$ENDPOINT?accion=version" | jq -r '.version // "null"' 2>/dev/null || echo "error")
+          sitio=$(curl -fsSL --max-time 15 "$SITIO_URL/version.json?t=$(date +%s)" | jq -r '.version // "null"' 2>/dev/null || echo "sin-sitio")
+          echo "Planilla: $planilla · Sitio: $sitio"
+          if [ "$planilla" = "error" ]; then
+            echo "::warning::No se pudo leer la planilla; se vuelve a intentar en 10 minutos."
+            echo "publicar=false" >> "$GITHUB_OUTPUT"
+          elif [ "$planilla" != "$sitio" ]; then
+            echo "publicar=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publicar=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # GitHub desactiva los workflows programados de un repo público tras 60
+      # días sin actividad. Una vez al día se vuelve a activar a sí mismo.
+      - name: Mantener activa la revisión automática
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date -u +%H%M)" \< "0010" ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/publicar.yml/enable" || true
+          fi
+
+  construir:
+    needs: revisar
+    if: needs.revisar.outputs.publicar == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev
+      - name: Construir el sitio
+        env:
+          MERCADITO_ENDPOINT: ${{ secrets.MERCADITO_ENDPOINT }}
+        run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  desplegar:
+    needs: construir
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

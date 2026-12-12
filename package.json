@@ -1,0 +1,26 @@
+{
+  "name": "ikigai-mercadito",
+  "private": true,
+  "type": "module",
+  "description": "Directorio de emprendimientos del Mercadito IKIGAI, con un QR fijo por emprendimiento.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node src/build.mjs",
+    "build:ejemplo": "node src/build.mjs --ejemplo",
+    "ver": "node src/build.mjs --ejemplo && node src/servir.mjs",
+    "test": "node --test test/",
+    "test:unit": "node --test test/utiles.test.mjs test/datos.test.mjs",
+    "tarjetas": "node src/tarjetas-pdf.mjs"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.6",
+    "simple-icons": "^16.40.0"
+  },
+  "devDependencies": {
+    "jsqr": "^1.4.0",
+    "playwright-core": "^1.66.0"
+  }
+}

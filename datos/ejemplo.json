@@ -1,0 +1,258 @@
+{
+  "_comentario": "Datos FICTICIOS para desarrollar y probar. No representan emprendimientos reales. Mismo formato que entrega el Apps Script.",
+  "version": "2026-12-12T00:00:00.000Z",
+  "publicado_en": "2026-12-12T00:00:00.000Z",
+  "emprendimientos": [
+    {
+      "codigo": "k7m2qx",
+      "nombre": "Luna Cerámica",
+      "rubro": "Cerámica gres hecha a mano",
+      "mision": "Piezas utilitarias en gres, torneadas una a una en mi taller de Ñuñoa. Creo objetos para la mesa de todos los días, hechos para durar y para usarse.",
+      "logo": {
+        "tipo": "archivo",
+        "ruta": "datos/logos-ejemplo/luna-ceramica.png"
+      },
+      "color": "#c4704f",
+      "whatsapp": "+56 9 8765 4321",
+      "instagram": "@lunaceramica.cl",
+      "web": "lunaceramica.cl",
+      "titular": "Josefina Andrea Rivas Soto",
+      "rut": "16543210-K",
+      "banco": "Banco de Chile",
+      "tipo_cuenta": "Cuenta corriente",
+      "numero_cuenta": "00-123-45678-09",
+      "correo_transferencia": "pagos@lunaceramica.cl"
+    },
+    {
+      "codigo": "p4tn8w",
+      "nombre": "Raíz Botánica",
+      "rubro": "Cosmética natural",
+      "mision": "Cosmética sólida con plantas del sur de Chile y cero plástico.",
+      "logo": {
+        "tipo": "archivo",
+        "ruta": "datos/logos-ejemplo/raiz-botanica.png"
+      },
+      "color": "",
+      "whatsapp": "912345678",
+      "instagram": "https://www.instagram.com/raiz.botanica/",
+      "web": "",
+      "titular": "Camila Fernanda Muñoz Pérez",
+      "rut": "17890123-0",
+      "banco": "BancoEstado",
+      "tipo_cuenta": "cuenta rut",
+      "numero_cuenta": "17890123",
+      "correo_transferencia": "camila.raiz@gmail.com"
+    },
+    {
+      "codigo": "h3rz5d",
+      "nombre": "Miel del Valle",
+      "rubro": "Miel y derivados de la colmena",
+      "mision": "Miel cruda de nuestras colmenas en el valle de Colchagua. Sin pasteurizar, sin mezclas, cosechada con respeto por las abejas.",
+      "logo": {
+        "tipo": "archivo",
+        "ruta": "datos/logos-ejemplo/miel-del-valle.png"
+      },
+      "color": "#f2c230",
+      "whatsapp": "+56 9 5555 1234",
+      "instagram": "mieldelvalle",
+      "web": "https://www.mieldelvalle.cl/tienda",
+      "titular": "María Paz Contreras Lagos",
+      "rut": "12456789-0",
+      "banco": "Banco Santander",
+      "tipo_cuenta": "Cuenta vista",
+      "numero_cuenta": "0-000-71-23456-7",
+      "correo_transferencia": "mieldelvalle@gmail.com"
+    },
+    {
+      "codigo": "w9bc2f",
+      "nombre": "Tejidos Alba",
+      "rubro": "Textil",
+      "mision": "Tejido a telar con lanas teñidas con tintes naturales.",
+      "logo": {
+        "tipo": "archivo",
+        "ruta": "datos/logos-ejemplo/tejidos-alba.png"
+      },
+      "color": "#2e4a7d",
+      "whatsapp": "",
+      "instagram": "tejidosalba",
+      "web": "",
+      "titular": "Alba Rosa Huenchumilla Paillalef",
+      "rut": "9876543-3",
+      "banco": "Banco BCI",
+      "tipo_cuenta": "Cuenta corriente",
+      "numero_cuenta": "12345678",
+      "correo_transferencia": ""
+    },
+    {
+      "codigo": "n6vq4j",
+      "nombre": "Café Trama",
+      "rubro": "Café de especialidad",
+      "mision": "Tostamos en pequeños lotes café de productoras de Perú y Colombia.",
+      "logo": {
+        "tipo": "archivo",
+        "ruta": "datos/logos-ejemplo/cafe-trama.png"
+      },
+      "color": "",
+      "whatsapp": "+56 9 7777 2222",
+      "instagram": "cafetrama",
+      "web": "cafetrama.cl",
+      "titular": "Trama Café SpA",
+      "rut": "77123456-9",
+      "banco": "Banco Itaú",
+      "tipo_cuenta": "Cuenta corriente",
+      "numero_cuenta": "0212345678",
+      "correo_transferencia": "hola@cafetrama.cl"
+    },
+    {
+      "codigo": "g2xs7m",
+      "nombre": "Pastelería Nube",
+      "rubro": "Pastelería",
+      "mision": "Tortas y galletas por encargo, con ingredientes simples y mucho cariño.",
+      "logo": {
+        "tipo": "archivo",
+        "ruta": "datos/logos-ejemplo/pastel-nube.png"
+      },
+      "color": "#b9e3f5",
+      "whatsapp": "+56 9 3333 4444",
+      "instagram": "pasteleria.nube",
+      "web": "",
+      "titular": "Francisca Nube Ortega",
+      "rut": "19234567-7",
+      "banco": "Banco Falabella",
+      "tipo_cuenta": "Cuenta corriente",
+      "numero_cuenta": "1-987-654321-0",
+      "correo_transferencia": "nube.pasteleria@gmail.com"
+    },
+    {
+      "codigo": "r8ky3t",
+      "nombre": "Brote",
+      "rubro": "Ropa para niñas y niños",
+      "mision": "Ropa de algodón orgánico, cómoda y pensada para jugar.",
+      "logo": {
+        "tipo": "archivo",
+        "ruta": "datos/logos-ejemplo/brote-kids.png"
+      },
+      "color": "#ff7aa8",
+      "whatsapp": "+56 9 2222 1111",
+      "instagram": "brote.kids",
+      "web": "brotekids.cl",
+      "titular": "Daniela Brote Silva",
+      "rut": "15678901-1",
+      "banco": "Scotiabank",
+      "tipo_cuenta": "Cuenta corriente",
+      "numero_cuenta": "970012345",
+      "correo_transferencia": "ventas@brotekids.cl"
+    },
+    {
+      "codigo": "d5pw9h",
+      "nombre": "Velas Ámbar",
+      "rubro": "Velas de cera de soya",
+      "mision": "",
+      "logo": {
+        "tipo": "archivo",
+        "ruta": "datos/logos-ejemplo/velas-ambar.png"
+      },
+      "color": "",
+      "whatsapp": "+56 9 6666 0000",
+      "instagram": "",
+      "web": "",
+      "titular": "Antonia Vela Ríos",
+      "rut": "18345678-4",
+      "banco": "Banco Security",
+      "tipo_cuenta": "Cuenta vista",
+      "numero_cuenta": "9182736455",
+      "correo_transferencia": "velasambar@gmail.com"
+    },
+    {
+      "codigo": "c3jm6s",
+      "nombre": "Serena Yoga",
+      "rubro": "Clases de yoga y meditación",
+      "mision": "Clases de hatha yoga para mujeres, en grupos pequeños y a domicilio.",
+      "logo": {
+        "tipo": "archivo",
+        "ruta": "datos/logos-ejemplo/serena-yoga.png"
+      },
+      "color": "#8a6fb0",
+      "whatsapp": "+56 9 1212 3434",
+      "instagram": "serena.yoga",
+      "web": "serenayoga.cl",
+      "titular": "Valentina Serena Paz",
+      "rut": "16987654-1",
+      "banco": "Banco BICE",
+      "tipo_cuenta": "Cuenta corriente",
+      "numero_cuenta": "01234567",
+      "correo_transferencia": "valentina@serenayoga.cl"
+    },
+    {
+      "codigo": "f7tq2z",
+      "nombre": "Huerta de Ana",
+      "rubro": "Conservas y mermeladas",
+      "mision": "Mermeladas, chutneys y conservas con frutas de la huerta familiar.",
+      "logo": null,
+      "color": "#a63d40",
+      "whatsapp": "+56 9 4545 6767",
+      "instagram": "huertadeana",
+      "web": "",
+      "titular": "Ana María González Fuentes",
+      "rut": "11222333-9",
+      "banco": "BancoEstado",
+      "tipo_cuenta": "Cuenta RUT",
+      "numero_cuenta": "11222333",
+      "correo_transferencia": "anahuerta@gmail.com"
+    },
+    {
+      "codigo": "m4hx8c",
+      "nombre": "Estudio Cardo",
+      "rubro": "Ilustración y papelería",
+      "mision": "Láminas, agendas y tarjetas ilustradas a mano con flora nativa.",
+      "logo": null,
+      "color": "",
+      "whatsapp": "",
+      "instagram": "estudiocardo",
+      "web": "estudiocardo.cl",
+      "titular": "Isidora Cardo Molina",
+      "rut": "20123456-5",
+      "banco": "Banco de Chile",
+      "tipo_cuenta": "Cuenta vista",
+      "numero_cuenta": "00-012-34567-89",
+      "correo_transferencia": "isidora@estudiocardo.cl"
+    },
+    {
+      "codigo": "s2nb5k",
+      "nombre": "Joyas Marea",
+      "rubro": "Joyería en plata",
+      "mision": "Joyas en plata 950 inspiradas en el mar de la costa central.",
+      "logo": null,
+      "color": "#3e5a63",
+      "whatsapp": "+56 9 9898 7676",
+      "instagram": "joyasmarea",
+      "web": "",
+      "titular": "",
+      "rut": "",
+      "banco": "",
+      "tipo_cuenta": "",
+      "numero_cuenta": "",
+      "correo_transferencia": ""
+    },
+    {
+      "codigo": "y6wd3r",
+      "nombre": "Sabores de la Abuela Rosa, cocina casera de la zona central",
+      "rubro": "Comida casera congelada",
+      "mision": "Pasteles de choclo, porotos granados y humitas congeladas, como las de la abuela. Hacemos despacho a domicilio en Santiago oriente los jueves y viernes.",
+      "logo": null,
+      "color": "#e9d8a6",
+      "whatsapp": "+56 9 1111 2222",
+      "instagram": "saboresabuelarosa",
+      "web": "https://www.saboresdelaabuelarosa.cl",
+      "titular": "Rosa Elena Valenzuela Araya de Figueroa",
+      "rut": "8765432-K",
+      "banco": "Banco Ripley",
+      "tipo_cuenta": "Cuenta vista",
+      "numero_cuenta": "12345678901234",
+      "correo_transferencia": "contacto.saboresdelaabuelarosa@gmail.com"
+    }
+  ],
+  "no_disponibles": [
+    "q9zz4a"
+  ]
+}
