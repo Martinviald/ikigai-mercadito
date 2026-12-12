@@ -28,6 +28,13 @@ if (local) {
 
 const slug = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
+// Una tarjeta por página de 9 × 13 cm. El CSS de impresión arma una grilla de
+// dos columnas para la hoja A4: aquí se deja en una sola, sin borde de corte.
+export const TARJETA_SOLA =
+  '@page{size:90mm 130mm;margin:0} .qr-hoja{padding:0!important} ' +
+  '.qr-pagina{grid-template-columns:90mm!important;gap:0!important;justify-content:start!important} ' +
+  '.qr-tarjeta{box-shadow:none!important;border:0!important}';
+
 await mkdir(SALIDA, { recursive: true });
 const nav = await chromium.launch({ executablePath: CHROME });
 const p = await nav.newPage();
@@ -44,7 +51,7 @@ if (!tarjetas.length) {
   for (const t of tarjetas) {
     const codigo = t.url.split('/').pop();
     await p.goto(`${base}/qr/${codigo}`, { waitUntil: 'networkidle' });
-    await p.addStyleTag({ content: '@page{size:90mm 130mm;margin:0} .qr-hoja{padding:0!important} .qr-tarjeta{box-shadow:none!important}' });
+    await p.addStyleTag({ content: TARJETA_SOLA });
     await p.evaluate(() => document.fonts.ready);
     await p.pdf({ path: path.join(SALIDA, `${codigo}-${slug(t.nombre)}.pdf`), printBackground: true, preferCSSPageSize: true });
   }
