@@ -15,14 +15,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      permitir_quitar_codigos:
+        description: 'Publicar aunque desaparezcan códigos que ya tenían QR (sus QR quedarán en 404)'
+        type: boolean
+        default: false
   schedule:
     - cron: '*/10 * * * *'
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-  actions: write
 
 concurrency:
   group: pages
@@ -35,6 +37,8 @@ jobs:
   revisar:
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    permissions:
+      actions: write # solo para mantener activa la revisión programada
     outputs:
       publicar: ${{ steps.comparar.outputs.publicar }}
     steps:
@@ -44,15 +48,19 @@ jobs:
           ENDPOINT: ${{ secrets.MERCADITO_ENDPOINT }}
           EVENTO: ${{ github.event_name }}
         run: |
+          set -o pipefail
+          # Sin planilla conectada no se construye nunca: publicaría un sitio
+          # vacío encima del bueno.
+          if [ -z "$ENDPOINT" ]; then
+            echo "::notice::La planilla todavía no está conectada (falta el secreto MERCADITO_ENDPOINT). No se publica."
+            echo "publicar=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           if [ "$EVENTO" != "schedule" ]; then
             echo "publicar=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if [ -z "$ENDPOINT" ]; then
-            echo "La planilla todavía no está conectada (falta el secreto MERCADITO_ENDPOINT)."
-            echo "publicar=false" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          planilla=$(curl -fsSL --max-time 30 "$ENDPOINT?accion=version" | jq -r '.version // "null"' 2>/dev/null || echo "error")
-          sitio=$(curl -fsSL --max-time 15 "$SITIO_URL/version.json?t=$(date +%s)" | jq -r '.version // "null"' 2>/dev/null || echo "sin-sitio")
+          planilla=$(curl -fsSL --max-time 30 "$ENDPOINT?accion=version" | jq -er '.version // "null"' 2>/dev/null) || planilla="error"
+          sitio=$(curl -fsSL --max-time 15 "$SITIO_URL/version.json?t=$(date +%s)" | jq -er '.version // "null"' 2>/dev/null) || sitio="sin-sitio"
+          [ -n "$planilla" ] || planilla="error"
           echo "Planilla: $planilla · Sitio: $sitio"
           if [ "$planilla" = "error" ]; then
             echo "::warning::No se pudo leer la planilla; se vuelve a intentar en 10 minutos."
@@ -64,13 +72,15 @@ jobs:
           fi
 
       # GitHub desactiva los workflows programados de un repo público tras 60
-      # días sin actividad. Una vez al día se vuelve a activar a sí mismo.
+      # días sin commits. Durante una hora al día se vuelve a activar a sí
+      # mismo (es lo que hace keepalive-workflow). Si aun así se desactiva, el
+      # botón Publicar con token sigue funcionando; ver README.
       - name: Mantener activa la revisión automática
         if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$(date -u +%H%M)" \< "0010" ]; then
+          if [ "$(date -u +%H)" = "12" ]; then
             gh api -X PUT "repos/${{ github.repository }}/actions/workflows/publicar.yml/enable" || true
           fi
 
@@ -89,6 +99,7 @@ jobs:
       - name: Construir el sitio
         env:
           MERCADITO_ENDPOINT: ${{ secrets.MERCADITO_ENDPOINT }}
+          PERMITIR_QUITAR_CODIGOS: ${{ inputs.permitir_quitar_codigos && '1' || '' }}
         run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -98,6 +109,9 @@ jobs:
     needs: construir
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}

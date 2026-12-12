@@ -10,8 +10,8 @@
     "build": "node src/build.mjs",
     "build:ejemplo": "node src/build.mjs --ejemplo",
     "ver": "node src/build.mjs --ejemplo && node src/servir.mjs",
-    "test": "node --test test/",
-    "test:unit": "node --test test/utiles.test.mjs test/datos.test.mjs",
+    "test": "node --test 'test/*.test.mjs'",
+    "test:unit": "node --test test/utiles.test.mjs test/datos.test.mjs test/apps-script.test.mjs",
     "tarjetas": "node src/tarjetas-pdf.mjs"
   },
   "dependencies": {

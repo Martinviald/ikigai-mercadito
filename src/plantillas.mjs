@@ -79,7 +79,7 @@ function pie({ conVolver = true } = {}) {
   ${conVolver ? `<a class="pie-volver" href="/">${ICONOS.volver}<span>Ver todos los emprendimientos</span></a>` : ''}
   <div class="pie-firma">
     <i class="logo-ikigai" aria-hidden="true"></i>
-    <p>Parte del <strong>${e(SITIO.nombre)}</strong>, una iniciativa de la comunidad
+    <p>Forma parte del <strong>${e(SITIO.nombre)}</strong>, una iniciativa de la comunidad
     <a href="${SITIO.webComunidad}">${e(SITIO.comunidad)}</a>.</p>
   </div>
 </footer>`;
@@ -146,10 +146,17 @@ function tarjetaTransferencia(f) {
   </section>`;
 }
 
+/** Corta en el último espacio antes del límite y agrega puntos suspensivos. */
+function recortar(texto, max) {
+  if (texto.length <= max) return texto;
+  const corte = texto.slice(0, max - 1);
+  return corte.slice(0, corte.lastIndexOf(' ') > 60 ? corte.lastIndexOf(' ') : corte.length).replace(/[,.;:\s]+$/, '') + '…';
+}
+
 export function paginaFicha(f, ctx) {
   const url = `${ctx.sitio}/e/${f.codigo}`;
   const desc = f.mision
-    ? f.mision.replace(/\s+/g, ' ').slice(0, 155)
+    ? recortar(f.mision.replace(/\s+/g, ' '), 155)
     : `${f.nombre}${f.rubro ? ` · ${f.rubro}` : ''}. Contacto y datos de transferencia en el ${SITIO.nombre}.`;
   const cuerpo = `${barra()}
 <main class="ficha-main">
@@ -295,6 +302,13 @@ function tarjetaQR(f, svgQR, ctx) {
   </article>`;
 }
 
+/** De a 4 por hoja A4: cada grupo es una página al imprimir. */
+function grupos(lista, n) {
+  const r = [];
+  for (let i = 0; i < lista.length; i += n) r.push(lista.slice(i, i + n));
+  return r;
+}
+
 export function paginaTarjetas(items, ctx, { titulo, sola = false }) {
   const cuerpo = `<div class="qr-barra no-imprimir">
   <div>
@@ -308,7 +322,9 @@ export function paginaTarjetas(items, ctx, { titulo, sola = false }) {
   </div>
 </div>
 <main class="qr-hoja${sola ? ' sola' : ''}">
-  ${items.map(({ f, svg }) => tarjetaQR(f, svg, ctx)).join('\n  ')}
+  ${grupos(items, 4)
+    .map((g) => `<section class="qr-pagina">\n    ${g.map(({ f, svg }) => tarjetaQR(f, svg, ctx)).join('\n    ')}\n  </section>`)
+    .join('\n  ')}
 </main>`;
   return pagina({
     titulo: `${titulo} · tarjetas QR`,

@@ -3,6 +3,8 @@
 // el build vuelve a validar por si alguien edita el JSON a mano o el script
 // cambia. Si tocas una regla aquí, tócala también allá.
 
+import { domainToUnicode } from 'node:url';
+
 /** Alfabeto de los códigos: sin 0/o, 1/l/i, para que se puedan dictar. */
 export const ALFABETO_CODIGO = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const RE_CODIGO = /^[a-hjkmnp-z2-9]{6}$/;
@@ -80,6 +82,8 @@ export function whatsapp(s) {
   let n = null;
   if (/^9\d{8}$/.test(d)) n = '56' + d;
   else if (/^569\d{8}$/.test(d)) n = d;
+  // Un número chileno que no es celular (un fijo, +56 2 ...) no tiene WhatsApp.
+  else if (/^56/.test(d)) n = null;
   else if (/^\+/.test(crudo) && d.length >= 10 && d.length <= 15) n = d;
   if (!n) return null;
   const visible = n.startsWith('569')
@@ -88,24 +92,37 @@ export function whatsapp(s) {
   return { numero: n, visible };
 }
 
+// Primeras partes de una URL de Instagram que no son un perfil: si pegan el
+// enlace a una publicación o a una historia, no se adivina el usuario.
+const IG_RESERVADAS = ['p', 'reel', 'reels', 'stories', 'explore', '_u', 'tv', 'accounts', 'direct'];
+
 /** Acepta "@usuaria", "usuaria" o la URL del perfil. Devuelve el usuario o null. */
 export function instagram(s) {
   let t = limpiar(s);
   if (!t) return null;
   const m = t.match(/instagram\.com\/([^/?#\s]+)/i);
-  if (m) t = m[1];
+  if (m) {
+    if (IG_RESERVADAS.includes(m[1].toLowerCase())) return null;
+    t = m[1];
+  }
   t = t.replace(/^@/, '').replace(/\/$/, '');
-  return /^[A-Za-z0-9._]{1,30}$/.test(t) ? t : null;
+  if (!/^[A-Za-z0-9._]{1,30}$/.test(t) || /^\.|\.$|\.\./.test(t)) return null;
+  return t;
 }
 
 /** Agrega https:// si falta. Devuelve la URL normalizada o null. */
 export function web(s) {
-  let t = limpiar(s);
+  let t = String(s ?? '').trim();
   if (!t) return null;
   if (!/^https?:\/\//i.test(t)) t = 'https://' + t;
+  if (/\s/.test(t)) return null;
+  // Misma regla que normWeb_ en el Apps Script: el dominio son letras (con
+  // tildes), números y guiones separados por puntos, con un puerto opcional.
+  const host = t.replace(/^https?:\/\//i, '').split(/[/?#]/)[0].replace(/:\d{1,5}$/, '');
+  if (!/^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(host)) return null;
   try {
     const u = new URL(t);
-    if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) return null;
+    if (!/^https?:$/.test(u.protocol)) return null;
     return u.href;
   } catch {
     return null;
@@ -116,8 +133,8 @@ export function web(s) {
 export function webVisible(href) {
   try {
     const u = new URL(href);
-    const ruta = u.pathname.replace(/\/$/, '');
-    return u.hostname.replace(/^www\./, '') + (ruta || '');
+    const ruta = decodeURI(u.pathname).replace(/\/$/, '');
+    return domainToUnicode(u.hostname).replace(/^www\./, '') + (ruta || '');
   } catch {
     return href;
   }

@@ -1,0 +1,540 @@
+// Pruebas del Apps Script (apps-script/Codigo.gs) en Node, con mocks en
+// memoria de los servicios de Google (test/mocks-apps-script.mjs).
+//
+// Lo que estas pruebas NO garantizan: el comportamiento real de Sheets
+// (formatos, validaciones, protecciones, cuotas, permisos, triggers). Los
+// mocks imitan solo lo necesario para recorrer los flujos del script.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { cargarScript } from './mocks-apps-script.mjs';
+import { prepararTodo } from '../src/datos.mjs';
+import { rutValido, whatsapp, instagram, web, tipoCuenta, hex, numeroCuenta, correo, RE_CODIGO, ALFABETO_CODIGO } from '../src/utiles.mjs';
+
+const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const GS = path.join(raiz, 'apps-script', 'Codigo.gs');
+
+const ID_DRIVE = '1AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+const LINK_DRIVE = `https://drive.google.com/file/d/${ID_DRIVE}/view?usp=sharing`;
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff, 0x10];
+
+// ------------------------------------------------------------ ayudantes
+
+/** Copia sin el realm del vm (deepStrictEqual compara prototipos). */
+const plano = (x) => JSON.parse(JSON.stringify(x));
+
+function nuevoEntorno(opciones) {
+  const { ctx, estado } = cargarScript(GS, opciones);
+  estado.archivosDrive[ID_DRIVE] = { mime: 'image/png', bytes: PNG };
+  return { ctx, estado };
+}
+
+function hoja(estado, nombre = 'Emprendimientos') {
+  return estado.libro.getSheetByName(nombre);
+}
+
+function columnas(estado) {
+  const h = hoja(estado);
+  const titulos = h.getRange(1, 1, 1, h.getLastColumn()).getDisplayValues()[0];
+  return titulos;
+}
+
+/** Escribe como lo haría una persona: celda por celda (pasa por la coacción de Sheets). */
+function escribir(ctx, estado, fila, datos) {
+  const h = hoja(estado);
+  const titulos = columnas(estado);
+  for (const c of ctx.COLUMNAS) {
+    if (!(c.clave in datos)) continue;
+    const col = titulos.indexOf(c.titulo) + 1;
+    assert.ok(col > 0, 'falta la columna ' + c.titulo);
+    h.getRange(fila, col).setValue(datos[c.clave]);
+  }
+}
+
+function borrarFila(estado, fila) {
+  const h = hoja(estado);
+  for (let c = 1; c <= h.getLastColumn(); c++) h.getRange(fila, c).setValue('');
+}
+
+function leerFila(ctx, estado, fila) {
+  const h = hoja(estado);
+  const titulos = columnas(estado);
+  const o = {};
+  for (const c of ctx.COLUMNAS) {
+    const col = titulos.indexOf(c.titulo) + 1;
+    o[c.clave] = h.getRange(fila, col).getDisplayValues()[0][0];
+    o['_fondo_' + c.clave] = h.getRange(fila, col).getBackgrounds()[0][0];
+    o['_link_' + c.clave] = h.getRange(fila, col).getRichTextLinks()[0][0];
+  }
+  return o;
+}
+
+function doGet(ctx, parametros) {
+  const salida = ctx.doGet(parametros === undefined ? undefined : { parameter: parametros });
+  assert.equal(salida.getMimeType(), 'application/json');
+  return JSON.parse(salida.getContent());
+}
+
+function textoFoto(estado) {
+  const h = hoja(estado, '_publicado');
+  if (!h || h.getLastRow() < 1) return '';
+  return h.getRange(1, 1, h.getLastRow(), 1).getValues().map((f) => f[0]).join('');
+}
+
+const ultimaAlerta = (estado) => estado.alertas[estado.alertas.length - 1];
+
+function fijarAzar(ctx, codigos) {
+  const seq = codigos.flatMap((c) => [...c].map((ch) => (ALFABETO_CODIGO.indexOf(ch) + 0.5) / ALFABETO_CODIGO.length));
+  vm.runInContext(`(function(){var s=${JSON.stringify(seq)},i=0;Math.random=function(){return s[i++ % s.length];};})()`, ctx);
+}
+
+const LUNA = {
+  estado: 'Publicado', nombre: 'Luna Cerámica', rubro: 'Cerámica hecha a mano',
+  mision: 'Piezas utilitarias en gres, torneadas una a una.', color: '#C4704F',
+  whatsapp: '+56 9 8765 4321', instagram: '@lunaceramica', web: 'lunaceramica.cl',
+  titular: 'Josefina Rivas Soto', rut: '16.543.210-K', banco: 'Banco de Chile',
+  tipo_cuenta: 'Cuenta corriente', numero_cuenta: '00-123-45678-09',
+  correo_transferencia: 'pagos@lunaceramica.cl', logo: LINK_DRIVE, notas: 'NOTA-SECRETA no publicar',
+};
+const RAIZ = {
+  estado: 'Publicado', nombre: 'Raíz Botánica', rubro: 'Cosmética natural', mision: 'Cosmética sólida.',
+  whatsapp: '912345678', instagram: 'instagram.com/raiz.botanica/?hl=es', titular: 'Camila Muñoz Pérez',
+  rut: '12.345.678-9', banco: 'BancoEstado', tipo_cuenta: 'Cuenta RUT', numero_cuenta: '0012345678',
+  correo_transferencia: 'camila@gmail.com',
+};
+const TELAR = { estado: 'Borrador', nombre: 'Telar del Sur (BORRADOR-OCULTO)', rubro: 'Textil', notas: 'interna' };
+
+// ------------------------------------------------------------ configurar
+
+test('configurar() en una planilla vacía crea las hojas, las cabeceras y dos ejemplos', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+
+  const nombres = estado.libro.getSheets().map((h) => h.getName());
+  for (const n of ['Emprendimientos', 'Registro', 'Instrucciones', '_publicado']) assert.ok(nombres.includes(n), 'falta la hoja ' + n);
+  assert.equal(nombres[0], 'Emprendimientos', 'la hoja vacía inicial se reutiliza');
+
+  assert.deepEqual(columnas(estado), plano(ctx.COLUMNAS.map((c) => c.titulo)));
+  assert.equal(hoja(estado, '_publicado').isSheetHidden(), true);
+  assert.ok(hoja(estado, '_publicado').getProtections().some((p) => p.isWarningOnly()));
+  assert.equal(hoja(estado, 'Registro').getRange(1, 1, 1, 5).getValues()[0].join('|'), 'Fecha|Quién|Publicados|No disponibles|Nota');
+  assert.match(hoja(estado, 'Instrucciones').getRange('A1').getValue(), /cómo usar esta planilla/);
+
+  const f2 = leerFila(ctx, estado, 2);
+  const f3 = leerFila(ctx, estado, 3);
+  assert.equal(f2.estado, 'Borrador');
+  assert.equal(f3.estado, 'Borrador');
+  assert.match(f2.nombre, /^EJEMPLO/);
+  assert.equal(f2.numero_cuenta, '00-123-45678-09', 'el número de cuenta conserva sus ceros');
+  assert.equal(f3.whatsapp, '912345678', 'el WhatsApp queda como texto');
+  assert.equal(hoja(estado).getLastRow(), 3);
+  assert.equal(estado.propiedades.SPREADSHEET_ID, 'libro-de-prueba');
+  assert.ok(estado.propiedades.CARPETA_LOGOS);
+  assert.equal(ultimaAlerta(estado).titulo, 'Planilla lista');
+
+  // Los ejemplos son válidos: si se publican tal cual, el build los acepta.
+  assert.equal(rutValido(f2.rut), true);
+  assert.equal(rutValido(f3.rut), true);
+
+  // Se puede correr dos veces sin duplicar nada.
+  ctx.configurar();
+  assert.deepEqual(columnas(estado), plano(ctx.COLUMNAS.map((c) => c.titulo)));
+  assert.equal(estado.libro.getSheets().length, 4);
+  assert.equal(estado.carpetas.length, 1, 'reutiliza la carpeta de logos');
+  assert.equal(hoja(estado).getLastRow(), 3, 'no vuelve a cargar los ejemplos');
+});
+
+// ------------------------------------------------------------ flujo completo
+
+test('flujo: error bloquea, corrección publica, baja y borrado pasan a no_disponibles', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  borrarFila(estado, 2);
+  borrarFila(estado, 3);
+  escribir(ctx, estado, 2, LUNA);
+  escribir(ctx, estado, 3, RAIZ);
+  // fila 4 vacía a propósito
+  escribir(ctx, estado, 5, TELAR);
+
+  // 1) RUT malo: no se publica nada.
+  ctx.publicar();
+  let alerta = ultimaAlerta(estado);
+  assert.equal(alerta.titulo, 'No se publicó nada');
+  assert.match(alerta.mensaje, /Fila 3 \(Raíz Botánica\): el RUT no es válido/);
+  assert.doesNotMatch(alerta.mensaje, /Fila 2|Fila 4|Fila 5/);
+  assert.equal(textoFoto(estado), '', 'la foto no cambia');
+  assert.equal(doGet(ctx).version, null);
+  assert.equal(estado.lockLiberado, true);
+
+  let f2 = leerFila(ctx, estado, 2), f3 = leerFila(ctx, estado, 3), f4 = leerFila(ctx, estado, 4), f5 = leerFila(ctx, estado, 5);
+  assert.match(f3.revision, /^✗ .*RUT/);
+  assert.equal(f3._fondo_revision, ctx.COLOR.error);
+  assert.match(f2.revision, /^✓/);
+  assert.equal(f5.revision, 'Borrador: no se publica');
+  assert.equal(f4.revision, '');
+  assert.equal(f4.codigo, '');
+  for (const f of [f2, f3, f5]) assert.match(f.codigo, RE_CODIGO, 'código asignado aunque no se publique');
+  assert.equal(new Set([f2.codigo, f3.codigo, f5.codigo]).size, 3);
+  assert.equal(f2.enlace, 'https://mercadito.ikigaiwoman.cl/e/' + f2.codigo);
+  assert.equal(f2.tarjeta, 'Ver tarjeta');
+  assert.equal(f2._link_tarjeta, 'https://mercadito.ikigaiwoman.cl/qr/' + f2.codigo);
+  const codigos = { luna: f2.codigo, raiz: f3.codigo, telar: f5.codigo };
+
+  // 2) Se corrige el RUT y se publica.
+  escribir(ctx, estado, 3, { rut: '12.345.678-5' });
+  ctx.publicar();
+  alerta = ultimaAlerta(estado);
+  assert.equal(alerta.titulo, 'Publicado', alerta.mensaje);
+  assert.match(alerta.mensaje, /^2 emprendimiento\(s\) publicados/);
+  assert.notEqual(textoFoto(estado), '');
+
+  const datos = doGet(ctx);
+  assert.deepEqual(Object.keys(datos).sort(), ['emprendimientos', 'no_disponibles', 'publicado_en', 'version']);
+  assert.match(datos.version, /^\d{4}-\d\d-\d\dT/);
+  assert.equal(datos.emprendimientos.length, 2);
+  // El borrador ya tiene código (y quizás su QR impreso): responde "no disponible".
+  assert.deepEqual(datos.no_disponibles, [codigos.telar]);
+  const claves = [...plano(ctx.PUBLICAS), 'logo'].sort();
+  for (const e of datos.emprendimientos) assert.deepEqual(Object.keys(e).sort(), claves);
+  const luna = datos.emprendimientos.find((e) => e.nombre === 'Luna Cerámica');
+  assert.equal(luna.codigo, codigos.luna);
+  assert.deepEqual(luna.logo, { tipo: 'drive', id: ID_DRIVE });
+  assert.equal(luna.numero_cuenta, '00-123-45678-09');
+  const crudo = ctx.doGet().getContent();
+  assert.doesNotMatch(crudo, /NOTA-SECRETA|BORRADOR-OCULTO|interna/, 'ni notas ni borradores salen de la planilla');
+
+  // El build acepta lo que el script publicó.
+  const listo = prepararTodo(datos);
+  assert.equal(listo.fichas.length, 2);
+  assert.equal(listo.fichas.find((f) => f.codigo === codigos.luna).transferencia.rut, '16.543.210-K');
+  assert.equal(listo.fichas.find((f) => f.codigo === codigos.raiz).contacto.instagram, 'raiz.botanica');
+
+  // Registro de la publicación.
+  const reg = hoja(estado, 'Registro').getRange(2, 1, 1, 5).getValues()[0];
+  assert.equal(reg[2], 2);
+  assert.equal(reg[3], 1);
+
+  // Versión.
+  assert.deepEqual(doGet(ctx, { accion: 'version' }), { version: datos.version });
+
+  // 3) Los códigos no cambian al publicar de nuevo.
+  ctx.publicar();
+  for (const [fila, c] of [[2, codigos.luna], [3, codigos.raiz], [5, codigos.telar]]) {
+    assert.equal(leerFila(ctx, estado, fila).codigo, c);
+  }
+
+  // 4) Dar de baja.
+  escribir(ctx, estado, 3, { estado: 'Dado de baja' });
+  ctx.publicar();
+  let d = doGet(ctx);
+  assert.deepEqual(d.emprendimientos.map((e) => e.codigo), [codigos.luna]);
+  assert.deepEqual(d.no_disponibles, [codigos.raiz, codigos.telar].sort());
+  assert.equal(leerFila(ctx, estado, 3).revision, 'Dado de baja: su QR muestra "no disponible"');
+  assert.ok(prepararTodo(d).noDisponibles.includes(codigos.raiz));
+
+  // 5) Borrar la fila de Luna entera.
+  hoja(estado).deleteRow(2);
+  ctx.publicar();
+  d = doGet(ctx);
+  assert.deepEqual(d.emprendimientos, []);
+  assert.deepEqual(d.no_disponibles, [codigos.luna, codigos.raiz, codigos.telar].sort());
+  assert.equal(leerFila(ctx, estado, 2).codigo, codigos.raiz, 'las filas de abajo suben con su código');
+
+  // 6) Volver a publicar la dada de baja: reaparece con el mismo código.
+  escribir(ctx, estado, 2, { estado: 'Publicado' });
+  ctx.publicar();
+  d = doGet(ctx);
+  assert.deepEqual(d.emprendimientos.map((e) => e.codigo), [codigos.raiz]);
+  assert.deepEqual(d.no_disponibles, [codigos.luna, codigos.telar].sort());
+});
+
+test('borradores: la tarjeta se activa al publicar y el estado se lee sin importar mayúsculas', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  borrarFila(estado, 2);
+  borrarFila(estado, 3);
+  escribir(ctx, estado, 2, { ...LUNA, estado: 'publicado ' });
+  escribir(ctx, estado, 3, TELAR);
+  ctx.publicar();
+  assert.equal(ultimaAlerta(estado).titulo, 'Publicado', ultimaAlerta(estado).mensaje);
+  const f2 = leerFila(ctx, estado, 2);
+  const f3 = leerFila(ctx, estado, 3);
+  assert.equal(doGet(ctx).emprendimientos.length, 1, '"publicado " en minúscula y con espacio cuenta como Publicado');
+  assert.equal(f2.tarjeta, 'Ver tarjeta');
+  assert.equal(f3.tarjeta, 'Al publicar');
+  assert.equal(f3._link_tarjeta, null, 'un borrador no enlaza a una tarjeta que todavía no existe');
+});
+
+test('un código repetido bloquea aunque la copia esté en borrador', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  borrarFila(estado, 2);
+  borrarFila(estado, 3);
+  escribir(ctx, estado, 2, LUNA);
+  ctx.publicar();
+  const codigo = leerFila(ctx, estado, 2).codigo;
+  const antes = textoFoto(estado);
+  escribir(ctx, estado, 3, { ...TELAR, codigo });
+  ctx.publicar();
+  assert.equal(ultimaAlerta(estado).titulo, 'No se publicó nada');
+  assert.match(leerFila(ctx, estado, 3).revision, /repetido/);
+  assert.equal(textoFoto(estado), antes);
+});
+
+test('guardar la foto escribe antes de limpiar: nunca queda vacía a mitad de camino', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  ctx.publicar();
+  const h = hoja(estado, '_publicado');
+  assert.equal(h.getRange('B1').getDisplayValues()[0][0], 'Hoja técnica: guarda lo último publicado. No la edites.', 'el aviso de la hoja técnica sigue ahí');
+});
+
+test('revisar() no asigna códigos ni toca la foto', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  borrarFila(estado, 2);
+  borrarFila(estado, 3);
+  escribir(ctx, estado, 2, LUNA);
+  ctx.revisar();
+  assert.equal(ultimaAlerta(estado).titulo, 'Todo en orden');
+  assert.equal(leerFila(ctx, estado, 2).codigo, '');
+  assert.equal(leerFila(ctx, estado, 2).revision, '✓ Lista para publicar');
+  assert.equal(textoFoto(estado), '');
+});
+
+// ------------------------------------------------------------ validadores
+
+test('los validadores del script y del build coinciden en casos difíciles', () => {
+  const { ctx } = nuevoEntorno();
+  const ruts = ['16.543.210-k', '16.543.210-K', '0016543210K', '16543210K', '16.543.210-0', '12345678-5', '1-9', '', 'K', '123.456-0', '99.999.999-9', '7.654.321-6', 'abc'];
+  for (const s of ruts) assert.equal(ctx.rutValido_(s), rutValido(s), `RUT ${JSON.stringify(s)}`);
+
+  const was = ['+56 9 1234 5678', '56 9 1234 5678', '9 1234 5678', '912345678', '+56912345678', '56912345678', '12345678', '+54 9 11 1234 5678', '54 9 11 1234 5678', '+1 (555) 123-4567', '+56 2 2345 6789', '9-1234-5678', '+5691234567890123', 'whatsapp'];
+  for (const s of was) assert.equal(ctx.normWhatsapp_(s), whatsapp(s)?.numero ?? null, `WhatsApp ${JSON.stringify(s)}`);
+
+  const igs = ['instagram.com/x/?hl=es', '@a.b_c', 'https://www.instagram.com/luna.ceramica/', '@luna ceramica', 'luna-ceramica', '@' + 'a'.repeat(30), '@' + 'a'.repeat(31), 'http://instagram.com/x#y', '@@x', 'instagram.com/p/Cx12', 'https://instagram.com/stories/luna/1', 'instagram.com/_u/luna', 'luna..cer', '.luna', 'luna.'];
+  for (const s of igs) assert.equal(ctx.normInstagram_(s), instagram(s), `Instagram ${JSON.stringify(s)}`);
+
+  const tipos = ['cta cte', 'Cuenta Corriente', 'Cuenta RUT', 'cuenta vista', 'Chequera electrónica', 'Ahorro vivienda', 'tarjeta'];
+  for (const s of tipos) assert.equal(ctx.normTipoCuenta_(s), tipoCuenta(s), `tipo ${JSON.stringify(s)}`);
+
+  // La web: todo lo que el script deja publicar, el build tiene que aceptarlo
+  // (si no, la planilla dice "Publicado" y el sitio nunca se actualiza).
+  const webs = ['ejemplo.cl', 'www.ejemplo.cl/tienda', 'https://ejemplo.cl/?x=1', 'ejemplo.cl:8080', 'ejemplo.cl:abc', 'ejemplo.cl%', 'ejemplo.cl|x', '[x].cl', 'ejemplo.cl<', 'ejemplo^.cl', 'https://ejemplo.cl:80:80', 'ejemplo', 'http://ejemplo', 'ejemplo .cl', 'cerámica.cl', 'user@ejemplo.cl', 'ejemplo.cl#contacto', 'luna.cl"onmouseover=x', 'javascript:alert(1)', 'ñandú.cl/tienda', 'a_b.cl'];
+  for (const s of webs) {
+    // Ahora las dos reglas son la misma: tienen que coincidir en ambos sentidos.
+    assert.equal(!!ctx.normWeb_(s), !!web(s), `web ${JSON.stringify(s)}`);
+  }
+  for (const s of ['ejemplo.cl', 'www.ejemplo.cl/tienda', 'https://ejemplo.cl/?x=1', 'cerámica.cl', 'ejemplo.cl:8080']) {
+    assert.ok(ctx.normWeb_(s), `web ${JSON.stringify(s)} debería aceptarse`);
+  }
+
+  // Color, número de cuenta y correo, a través de validar_ completo.
+  const base = { nombre: 'X', titular: 'A', rut: '16.543.210-K', banco: 'B', tipo_cuenta: 'Cuenta RUT', numero_cuenta: '1234', correo_transferencia: '' };
+  for (const color of ['#abc', 'abc', '#C4704F', '#abcd', 'rojo', '#12345g']) {
+    assert.equal(ctx.validar_({ ...base, color }).length === 0, !!hex(color), `color ${color}`);
+  }
+  for (const numero_cuenta of ['123', '1234', '00-123-45678-09', '1'.repeat(21), 'abc12']) {
+    assert.equal(ctx.validar_({ ...base, numero_cuenta }).length === 0, !!numeroCuenta(numero_cuenta), `cuenta ${numero_cuenta}`);
+  }
+  for (const correo_transferencia of ['a@b.cl', 'A@B.CL', 'a@b', 'a b@c.cl', 'a@b.c']) {
+    assert.equal(ctx.validar_({ ...base, correo_transferencia }).length === 0, !!correo(correo_transferencia), `correo ${correo_transferencia}`);
+  }
+});
+
+test('un código escrito a mano que no es válido se rechaza antes de publicar', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  borrarFila(estado, 2);
+  borrarFila(estado, 3);
+  escribir(ctx, estado, 2, { ...LUNA, codigo: 'abc1de' }); // "1" no está en el alfabeto
+  ctx.publicar();
+  assert.equal(ultimaAlerta(estado).titulo, 'No se publicó nada');
+  assert.match(ultimaAlerta(estado).mensaje, /código/);
+
+  // En mayúsculas sí sirve: se normaliza a minúsculas y el build lo acepta.
+  escribir(ctx, estado, 2, { codigo: 'ABCDEF' });
+  ctx.publicar();
+  assert.equal(ultimaAlerta(estado).titulo, 'Publicado');
+  const d = doGet(ctx);
+  assert.equal(d.emprendimientos[0].codigo, 'abcdef');
+  prepararTodo(d);
+});
+
+test('un código con forma de número (p. ej. 22e222) no se deforma en la planilla', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  borrarFila(estado, 2);
+  borrarFila(estado, 3);
+  escribir(ctx, estado, 2, LUNA);
+  escribir(ctx, estado, 310, { ...RAIZ, rut: '12.345.678-5' }); // fuera del rango preformateado
+  fijarAzar(ctx, ['22e222', '234567']);
+  ctx.publicar();
+  assert.equal(ultimaAlerta(estado).titulo, 'Publicado', ultimaAlerta(estado).mensaje);
+  assert.equal(leerFila(ctx, estado, 2).codigo, '22e222');
+  assert.equal(leerFila(ctx, estado, 310).codigo, '234567');
+  // Y en la siguiente publicación el código sigue siendo el mismo.
+  ctx.publicar();
+  const d = doGet(ctx);
+  assert.deepEqual(d.emprendimientos.map((e) => e.codigo).sort(), ['22e222', '234567']);
+  assert.deepEqual(d.no_disponibles, []);
+});
+
+// ------------------------------------------------------------ logos
+
+test('logo de Drive: se publica como {tipo, id} y doGet?logo= entrega la imagen', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  borrarFila(estado, 2);
+  borrarFila(estado, 3);
+  escribir(ctx, estado, 2, LUNA);
+  escribir(ctx, estado, 3, { ...RAIZ, rut: '12.345.678-5', logo: 'https://ejemplo.cl/logo.png' });
+  ctx.publicar();
+  const d = doGet(ctx);
+  const luna = d.emprendimientos.find((e) => e.nombre === 'Luna Cerámica');
+  const raiz = d.emprendimientos.find((e) => e.nombre === 'Raíz Botánica');
+  assert.deepEqual(luna.logo, { tipo: 'drive', id: ID_DRIVE });
+  assert.deepEqual(raiz.logo, { tipo: 'url', url: 'https://ejemplo.cl/logo.png' });
+
+  const r = doGet(ctx, { logo: luna.codigo.toUpperCase() });
+  assert.deepEqual(r, { mime: 'image/png', base64: Buffer.from(PNG).toString('base64') });
+  assert.match(doGet(ctx, { logo: raiz.codigo }).error, /sin logo en Drive/);
+  assert.match(doGet(ctx, { logo: 'zzzzzz' }).error, /sin logo en Drive/);
+
+  // Un enlace de Drive que no abre o que no es imagen no se publica.
+  escribir(ctx, estado, 2, { logo: 'https://drive.google.com/file/d/' + 'X'.repeat(33) + '/view' });
+  ctx.publicar();
+  assert.match(ultimaAlerta(estado).mensaje, /no se puede abrir el logo de Drive/);
+  estado.archivosDrive['Y'.repeat(33)] = { mime: 'application/pdf', bytes: [1, 2] };
+  escribir(ctx, estado, 2, { logo: 'https://drive.google.com/open?id=' + 'Y'.repeat(33) });
+  ctx.publicar();
+  assert.match(ultimaAlerta(estado).mensaje, /no es una imagen/);
+});
+
+// ------------------------------------------------------------ GitHub
+
+test('GitHub: con token se dispara el workflow; sin token no se llama a nadie', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  borrarFila(estado, 2);
+  borrarFila(estado, 3);
+  escribir(ctx, estado, 2, LUNA);
+
+  ctx.publicar();
+  assert.equal(estado.pedidos.length, 0);
+  assert.match(ultimaAlerta(estado).mensaje, /10 a 15 minutos/);
+  assert.match(hoja(estado, 'Registro').getRange(2, 5).getValue(), /sin token/);
+
+  estado.propiedades.GITHUB_TOKEN = 'github_pat_prueba';
+  ctx.publicar();
+  assert.equal(estado.pedidos.length, 1);
+  const { url, params } = estado.pedidos[0];
+  assert.equal(url, 'https://api.github.com/repos/Martinviald/ikigai-mercadito/actions/workflows/publicar.yml/dispatches');
+  assert.equal(params.method.toLowerCase(), 'post');
+  assert.deepEqual(JSON.parse(params.payload), { ref: 'main' });
+  assert.equal(params.headers.Authorization, 'Bearer github_pat_prueba');
+  assert.equal(params.muteHttpExceptions, true);
+  assert.match(ultimaAlerta(estado).mensaje, /1 o 2 minutos/);
+  assert.equal(hoja(estado, 'Registro').getRange(2, 5).getValue(), 'GitHub avisado');
+
+  // Si GitHub responde mal, igual se publica la foto y queda anotado.
+  estado.respuestaHttp = { codigo: 401, texto: 'Bad credentials' };
+  ctx.publicar();
+  assert.equal(ultimaAlerta(estado).titulo, 'Publicado');
+  assert.match(hoja(estado, 'Registro').getRange(2, 5).getValue(), /GitHub respondió 401: Bad credentials/);
+});
+
+test('conectarGithub(): guarda el token solo si GitHub lo acepta, y vacío lo borra', () => {
+  const { ctx, estado } = nuevoEntorno();
+  estado.respuestaPrompt = { boton: 'OK', texto: '  tok  ' };
+  estado.respuestaHttp = { codigo: 404, texto: '' };
+  ctx.conectarGithub();
+  assert.equal(estado.propiedades.GITHUB_TOKEN, undefined);
+  estado.respuestaHttp = { codigo: 200, texto: '{}' };
+  ctx.conectarGithub();
+  assert.equal(estado.propiedades.GITHUB_TOKEN, 'tok');
+  assert.equal(estado.pedidos.at(-1).url, 'https://api.github.com/repos/Martinviald/ikigai-mercadito/actions/workflows/publicar.yml');
+  estado.respuestaPrompt = { boton: 'OK', texto: '' };
+  ctx.conectarGithub();
+  assert.equal(estado.propiedades.GITHUB_TOKEN, undefined);
+});
+
+// ------------------------------------------------------------ foto grande
+
+test('una foto grande (150 filas, misión larga) sobrevive al guardado en trozos', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  borrarFila(estado, 2);
+  borrarFila(estado, 3);
+  const misiones = [];
+  for (let i = 0; i < 150; i++) {
+    const m = `${i}: L'Atelier de ñandú 🌿 "comillas" \\ barra — ` + 'Tejidos y cerámica del sur, hechos a mano con calma. '.repeat(8) + '🧶👩🏽‍🎨 fin ' + i;
+    misiones.push(m);
+    escribir(ctx, estado, 2 + i, { ...LUNA, nombre: 'Emprendimiento ' + i, mision: m, logo: '' });
+  }
+  ctx.publicar();
+  assert.equal(ultimaAlerta(estado).titulo, 'Publicado', ultimaAlerta(estado).mensaje);
+  assert.ok(hoja(estado, '_publicado').getLastRow() > 1, 'se guardó en más de un trozo');
+  const d = doGet(ctx);
+  assert.equal(d.emprendimientos.length, 150);
+  d.emprendimientos.forEach((e) => assert.equal(e.mision, misiones[Number(e.nombre.split(' ')[1])]));
+  assert.equal(prepararTodo(d).fichas.length, 150);
+
+  // La foto se achica: no quedan trozos viejos.
+  for (let i = 1; i < 150; i++) escribir(ctx, estado, 2 + i, { estado: 'Borrador' });
+  ctx.publicar();
+  const d2 = doGet(ctx);
+  assert.equal(d2.emprendimientos.length, 1);
+  assert.equal(d2.no_disponibles.length, 149);
+});
+
+test('guardarFoto_/leerFoto_: un corte de trozo en medio de un emoji o antes de un apóstrofo no corrompe la foto', () => {
+  const { ctx } = nuevoEntorno();
+  const prefijo = '{"a":"';
+  const trozo = ctx.TROZO;
+  // Emoji partido justo en el borde del primer trozo; apóstrofo al comienzo del tercero.
+  let a = 'x'.repeat(trozo - 1 - prefijo.length) + '😀';
+  a += 'y'.repeat(2 * trozo - (prefijo.length + a.length)) + "'z = +1 @x -2";
+  const foto = { a, emprendimientos: [], no_disponibles: [], historicos: ['abcdef'] };
+  assert.equal(JSON.stringify(foto).charCodeAt(trozo - 1), 0xd83d);
+  assert.equal(JSON.stringify(foto)[2 * trozo], "'");
+  ctx.guardarFoto_(foto);
+  assert.deepEqual(plano(ctx.leerFoto_()), foto);
+});
+
+// ------------------------------------------------------------ permisos
+
+test('publicar() funciona aunque el script no tenga permiso para leer el correo de quien publica', () => {
+  const { ctx, estado } = nuevoEntorno({ sinPermisoCorreo: true });
+  ctx.configurar();
+  borrarFila(estado, 2);
+  borrarFila(estado, 3);
+  escribir(ctx, estado, 2, LUNA);
+  ctx.publicar();
+  assert.equal(ultimaAlerta(estado).titulo, 'Publicado');
+  assert.equal(doGet(ctx).emprendimientos.length, 1);
+});
+
+test('doGet() sin foto y con la planilla rota responde JSON, nunca HTML', () => {
+  const { ctx, estado } = nuevoEntorno();
+  assert.deepEqual(doGet(ctx), { version: null, publicado_en: null, emprendimientos: [], no_disponibles: [] });
+  ctx.configurar();
+  hoja(estado, '_publicado').getRange(1, 1).setValue('{roto');
+  assert.ok(doGet(ctx).error);
+});
+
+test('onEdit marca la fila como pendiente, salvo en columnas automáticas', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  const h = hoja(estado);
+  const cols = ctx.mapaColumnas(h);
+  ctx.onEdit({ range: h.getRange(2, cols.nombre) });
+  assert.equal(leerFila(ctx, estado, 2).revision, '✎ Cambios sin publicar');
+  ctx.onEdit({ range: h.getRange(3, cols.codigo) });
+  assert.equal(leerFila(ctx, estado, 3).revision, '');
+  ctx.onEdit({ range: h.getRange(1, cols.nombre) });
+  assert.equal(h.getRange(1, cols.revision).getValue(), 'Revisión');
+});

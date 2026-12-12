@@ -68,6 +68,33 @@ async function imagenOG() {
     .toBuffer();
 }
 
+/**
+ * Un QR impreso nunca debe quedar en 404. Si un código que el sitio publicado
+ * conoce no viene en esta publicación (ni como ficha ni como no disponible),
+ * algo salió mal en la planilla o en el script: mejor no publicar.
+ */
+async function verificarQueNoDesaparecenCodigos(fichas, noDisponibles) {
+  let anteriores;
+  try {
+    const r = await fetch(`${SITIO}/version.json?t=${Date.now()}`, { signal: AbortSignal.timeout(15000) });
+    if (!r.ok) return; // primera publicación
+    anteriores = (await r.json()).codigos;
+  } catch {
+    advertir('No se pudo leer el sitio publicado para comparar los códigos; se sigue igual.');
+    return;
+  }
+  if (!Array.isArray(anteriores)) return;
+  const ahora = new Set([...fichas.map((f) => f.codigo), ...noDisponibles]);
+  const perdidos = anteriores.filter((c) => !ahora.has(c));
+  if (perdidos.length && !process.env.PERMITIR_QUITAR_CODIGOS) {
+    throw new ErrorDatos(
+      `Estos códigos ya estaban publicados y desaparecieron: ${perdidos.join(', ')}. ` +
+        'Sus QR impresos quedarían en 404. Revisa la hoja "_publicado" de la planilla. ' +
+        'Si de verdad hay que quitarlos, corre el workflow con PERMITIR_QUITAR_CODIGOS=1.',
+    );
+  }
+}
+
 async function qr(url) {
   const opciones = { errorCorrectionLevel: 'Q', margin: 1, color: { dark: '#20241a', light: '#ffffff' } };
   const svg = await QRCode.toString(url, { ...opciones, type: 'svg' });
@@ -84,6 +111,10 @@ async function main() {
   } else if (ENDPOINT) {
     console.log('Leyendo la planilla…');
     datos = await cargarDesdeEndpoint(ENDPOINT);
+  } else if (process.env.GITHUB_ACTIONS) {
+    // En GitHub, construir sin planilla publicaría un sitio vacío encima del
+    // bueno y dejaría todos los QR impresos sin ficha.
+    throw new ErrorDatos('Falta el secreto MERCADITO_ENDPOINT: no se construye un sitio vacío.');
   } else {
     // Sin planilla conectada todavía: se publica el índice con el estado
     // "Muy pronto", para que el subdominio exista desde el primer día.
@@ -92,6 +123,7 @@ async function main() {
   }
 
   const { fichas, noDisponibles, version } = prepararTodo(datos);
+  if (!args.has('--ejemplo')) await verificarQueNoDesaparecenCodigos(fichas, noDisponibles);
 
   await rm(DIST, { recursive: true, force: true });
   await mkdir(DIST, { recursive: true });
@@ -123,7 +155,13 @@ async function main() {
   // que volver a publicar.
   await escribir(
     'version.json',
-    JSON.stringify({ version: version || null, generado: new Date().toISOString(), emprendimientos: fichas.length }) + '\n',
+    JSON.stringify({
+      version: version || null,
+      generado: new Date().toISOString(),
+      emprendimientos: fichas.length,
+      // Todos los códigos que responden: el próximo build revisa que sigan.
+      codigos: [...fichas.map((f) => f.codigo), ...noDisponibles].sort(),
+    }) + '\n',
   );
 
   const resumen = [

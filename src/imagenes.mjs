@@ -20,7 +20,7 @@ async function bytesDelLogo(origen, { endpoint, raiz, codigo }) {
     return Buffer.from(r.base64, 'base64');
   }
   if (origen.tipo === 'url') {
-    const r = await fetch(origen.url, { redirect: 'follow' });
+    const r = await fetch(origen.url, { redirect: 'follow', signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const buf = Buffer.from(await r.arrayBuffer());
     if (buf.length > MAX_BYTES) throw new Error('la imagen pesa más de 8 MB');

@@ -23,7 +23,7 @@ async function pedirJSON(url, intentos = 3) {
   let ultimo;
   for (let i = 0; i < intentos; i++) {
     try {
-      const r = await fetch(url, { redirect: 'follow', headers: { accept: 'application/json' } });
+      const r = await fetch(url, { redirect: 'follow', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
       const texto = await r.text();
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       try {
@@ -38,7 +38,8 @@ async function pedirJSON(url, intentos = 3) {
       await new Promise((ok) => setTimeout(ok, 1500 * (i + 1)));
     }
   }
-  throw new ErrorDatos(`No se pudo leer ${url}: ${ultimo.message}`);
+  // Sin la URL en el mensaje: los registros de un repo público son públicos.
+  throw new ErrorDatos(`No se pudo leer la planilla: ${ultimo.message}`);
 }
 
 export async function cargarDesdeEndpoint(endpoint) {

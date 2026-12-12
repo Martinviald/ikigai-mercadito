@@ -21,6 +21,7 @@ test('WhatsApp: formatos chilenos y extranjeros', () => {
   assert.equal(u.whatsapp('56912345678').numero, '56912345678');
   assert.equal(u.whatsapp('+54 9 11 2345 6789').numero, '5491123456789');
   assert.equal(u.whatsapp('22345678'), null, 'un fijo no es WhatsApp');
+  assert.equal(u.whatsapp('+56 2 2123 4567'), null, 'un fijo con código de país tampoco');
   assert.equal(u.whatsapp(''), null);
 });
 
@@ -28,8 +29,14 @@ test('Instagram y web', () => {
   assert.equal(u.instagram('@luna.ceramica'), 'luna.ceramica');
   assert.equal(u.instagram('https://www.instagram.com/luna_ceramica/?hl=es'), 'luna_ceramica');
   assert.equal(u.instagram('luna ceramica'), null);
+  assert.equal(u.instagram('https://www.instagram.com/p/Cx12abc/'), null, 'enlace a una publicación');
+  assert.equal(u.instagram('instagram.com/stories/luna/123'), null, 'enlace a una historia');
+  assert.equal(u.instagram('luna..cer.'), null);
   assert.equal(u.web('lunaceramica.cl'), 'https://lunaceramica.cl/');
   assert.equal(u.web('http://x'), null);
+  assert.equal(u.web('luna.cl"onmouseover=x'), null);
+  assert.equal(u.web('javascript:alert(1)'), null);
+  assert.equal(u.webVisible(u.web('cerámica.cl/tienda')), 'cerámica.cl/tienda');
   assert.equal(u.webVisible('https://www.luna.cl/tienda/'), 'luna.cl/tienda');
 });
 

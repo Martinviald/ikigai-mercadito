@@ -4,3 +4,4 @@ tarjetas/
 .cache/
 .DS_Store
 *.log
+.deployment-id

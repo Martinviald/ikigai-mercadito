@@ -17,19 +17,35 @@
   }
 
   // Respaldo para navegadores sin API de portapapeles o sin contexto seguro
-  // (Safari antiguo, algunos navegadores dentro de apps).
+  // (Safari antiguo, navegadores dentro de Instagram o Facebook). En iOS un
+  // textarea de solo lectura no se deja seleccionar: se usa uno editable y
+  // una selección explícita.
   function copiarViejo(texto) {
     var ta = document.createElement('textarea');
     ta.value = texto;
-    ta.setAttribute('readonly', '');
-    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+    ta.setAttribute('aria-hidden', 'true');
+    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0';
     document.body.appendChild(ta);
-    ta.focus();
-    ta.select();
-    ta.setSelectionRange(0, texto.length);
     var ok = false;
-    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    try {
+      if (/ipad|iphone|ipod/i.test(navigator.userAgent)) {
+        ta.contentEditable = 'true';
+        ta.readOnly = false;
+        var rango = document.createRange();
+        rango.selectNodeContents(ta);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(rango);
+        ta.setSelectionRange(0, texto.length);
+      } else {
+        ta.select();
+      }
+      ok = document.execCommand('copy');
+    } catch (e) {
+      ok = false;
+    }
     document.body.removeChild(ta);
+    if (window.getSelection) window.getSelection().removeAllRanges();
     return ok;
   }
 

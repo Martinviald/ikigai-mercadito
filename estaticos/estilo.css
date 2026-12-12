@@ -222,6 +222,7 @@ h1, h2, h3, p { margin: 0; }
   font-size: 17px;
   line-height: 1.55;
   text-wrap: pretty;
+  white-space: pre-line; /* respeta los saltos de línea escritos en la planilla */
 }
 
 /* acciones de contacto */
@@ -351,9 +352,9 @@ h1, h2, h3, p { margin: 0; }
   flex: none;
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  margin: -4px -6px -4px 0;
+  width: 44px;
+  height: 44px;
+  margin: -7px -10px -7px 0;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -564,6 +565,11 @@ h1, h2, h3, p { margin: 0; }
   letter-spacing: -0.01em;
   font-variation-settings: 'opsz' 36;
   text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
 .tarjeta-rubro {
   margin-top: 6px;
@@ -644,12 +650,14 @@ h1, h2, h3, p { margin: 0; }
 .qr-barra h1 { font-family: var(--f-display); font-weight: 400; font-size: 2rem; margin: 6px 0; }
 .qr-barra p:not(.u) { color: var(--ink-2); max-width: 36em; }
 .qr-botones { display: flex; flex-wrap: wrap; gap: 10px; }
-.qr-hoja {
+.qr-hoja { padding: 0 16px 48px; }
+.qr-pagina {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 22px;
-  padding: 0 16px 48px;
+  max-width: 1000px;
+  margin: 0 auto 22px;
 }
 
 /* La tarjeta siempre en tema claro: es para imprimir. */
@@ -721,8 +729,12 @@ h1, h2, h3, p { margin: 0; }
   @page { size: A4; margin: 10mm; }
   html, body { background: #ffffff !important; }
   .no-imprimir { display: none !important; }
-  .qr-hoja { padding: 0; gap: 6mm; justify-content: flex-start; }
-  .qr-tarjeta { box-shadow: 0 0 0 0.2mm #c9c9c9; border-radius: 0; }
+  .qr-hoja { padding: 0; }
+  .qr-pagina { display: grid; grid-template-columns: 90mm 90mm; gap: 6mm; justify-content: center; margin: 0; break-after: page; }
+  .qr-pagina:last-child { break-after: auto; }
+  /* Borde de corte dentro de la tarjeta: una sombra se dibuja por fuera y se
+     asoma en la hoja anterior. */
+  .qr-tarjeta { box-shadow: none; border: 0.2mm solid #c9c9c9; border-radius: 0; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 

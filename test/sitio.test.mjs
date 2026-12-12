@@ -39,6 +39,19 @@ test('"Copiar datos" copia el bloque exacto y muestra ¡Copiado!', async () => {
   assert.equal((await p.textContent('.aviso')).trim(), '¡Copiado!');
 });
 
+test('sin API de portapapeles (navegador dentro de una app) igual copia', async () => {
+  const p2 = await ctx.newPage();
+  await p2.addInitScript(() => Object.defineProperty(Navigator.prototype, 'clipboard', { get: () => undefined }));
+  await p2.goto(base + '/e/h3rz5d');
+  assert.equal(await p2.evaluate(() => navigator.clipboard), undefined);
+  await p2.click('button.copiar');
+  await p2.waitForSelector('.aviso.visible');
+  assert.equal((await p2.textContent('.aviso')).trim(), '¡Copiado!');
+  await p2.close();
+  const copiado = await p.evaluate(() => navigator.clipboard.readText());
+  assert.match(copiado, /^Nombre: María Paz Contreras Lagos\nRUT: 12\.456\.789-/);
+});
+
 test('los botones chicos copian solo el RUT o el número', async () => {
   await p.goto(base + '/e/k7m2qx');
   await p.click('button[aria-label="Copiar rut"]');
