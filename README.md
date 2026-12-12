@@ -47,6 +47,34 @@ Planilla de Google ──"IKIGAI → Publicar cambios"──▶ guarda una foto 
   formulario** pasa las respuestas nuevas a la hoja: actualiza la fila si
   coincide el Instagram o el nombre, o agrega una en Borrador. Nada se publica
   hasta "Publicar cambios".
+- **Página de IKIGAI y Club IKIGAI** en <https://mercadito.ikigaiwoman.cl/ikigai>
+  (destacada en el índice y enlazada desde el pie de cada página). Es una ficha
+  como las demás, con su propio QR fijo (`/qr/ikigai`), pero sus datos vienen de
+  `datos/ikigai.json` (versionado, se publica con un push) y no de la planilla.
+  Suma una tarjeta para inscribirse con el correo: el formulario hace `POST` al
+  mismo Apps Script (`doPost`, `accion: "suscribir"`), que anota cada correo una
+  sola vez en la hoja **Club IKIGAI** de la planilla.
+
+### La URL del Apps Script queda pública
+
+Para recibir inscripciones, el build escribe la URL de `MERCADITO_ENDPOINT` en
+`/ikigai.html`, así que deja de ser secreta. Es aceptable: `doGet` solo entrega
+lo que ya está publicado en el sitio, y `doPost` solo agrega correos a la hoja
+del club (valida el correo, recorta los largos, ignora duplicados y tiene una
+trampa para robots). Nada permite leer la planilla ni los correos inscritos.
+Si algún día llega spam, se puede cambiar la URL con una implementación nueva
+y actualizar el secreto.
+
+El formulario manda el JSON como `text/plain` para que el navegador no haga la
+consulta previa de CORS, que Apps Script no responde. La respuesta llega tras
+una redirección a `script.googleusercontent.com`, que normalmente se deja leer
+desde otro dominio. Si un navegador no la deja leer, `estaticos/club.js`
+reenvía a ciegas (`no-cors`) y muestra "¡Listo!": el script ignora el correo
+repetido, así que reenviar no duplica nada.
+
+Sin `MERCADITO_ENDPOINT` (por ejemplo, `npm run ver`), la tarjeta del club se
+muestra como "Muy pronto". Para probarla en local, `test/sitio.test.mjs` levanta
+un Apps Script falso (`crearEndpointPrueba` en `src/servir.mjs`) en otro puerto.
 
 ## Por qué GitHub Pages y no Netlify
 
@@ -70,12 +98,13 @@ src/
   datos.mjs           lee el endpoint y valida; documenta el contrato JSON
   utiles.mjs          RUT, WhatsApp, Instagram, contraste de colores, texto a copiar
   imagenes.mjs        descarga y optimiza logos; color de marca desde el logo
-  plantillas.mjs      HTML de cada página
-  servir.mjs          servidor local que imita a GitHub Pages
+  plantillas.mjs      HTML de cada página (la de /ikigai reutiliza la de la ficha)
+  servir.mjs          servidor local que imita a GitHub Pages, y un Apps Script falso para las pruebas
   tarjetas-pdf.mjs    tarjetas QR en PDF (npm run tarjetas)
 estaticos/            CSS, JS, fuentes y logo de IKIGAI (se copian a dist/assets)
 apps-script/          el script de la planilla (se sube con clasp)
 datos/ejemplo.json    13 emprendimientos FICTICIOS para desarrollar
+datos/ikigai.json     la ficha de IKIGAI en /ikigai (no viene de la planilla)
 herramientas/
   conectar-planilla.sh  sube el Apps Script y conecta el sitio (idempotente)
   capturas.mjs          capturas en celular y escritorio, claro y oscuro

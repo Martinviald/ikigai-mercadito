@@ -63,6 +63,29 @@ vuelves a poner en *Publicado*, reaparece con el mismo QR.
 Es mejor no borrar la fila: si la borras, su QR también muestra "no disponible",
 pero se pierde el registro de su código.
 
+## Club IKIGAI: correos para descuentos y sorteos
+
+En <https://mercadito.ikigaiwoman.cl/ikigai> está la página de IKIGAI, con una
+tarjeta para que las visitas dejen su correo y reciban descuentos, novedades y
+concursos. Su QR está en <https://mercadito.ikigaiwoman.cl/qr/ikigai> y no
+cambia nunca.
+
+- **Dónde quedan:** en la hoja **Club IKIGAI** de la planilla. Cada fila tiene
+  la fecha, el correo, el nombre (si lo dejó), de dónde vino y el texto exacto
+  que aceptó. Un mismo correo se anota una sola vez.
+- **Para exportarlos:** abre la hoja **Club IKIGAI** y usa
+  **Archivo → Descargar → Valores separados por comas (.csv)**. Ese archivo se
+  puede importar en Gmail, Mailchimp o Brevo. Antes, quita las filas que tengan
+  fecha en **Baja**.
+- **Si alguien pide no recibir más correos:** escribe la fecha en su columna
+  **Baja** (no borres la fila) y sácala también de la lista donde envías los
+  correos. Si pide que borremos sus datos, borra su fila completa.
+- Usa estos correos solo para lo que aceptaron (descuentos, novedades y
+  concursos de IKIGAI) y no los compartas con nadie, tampoco con las
+  emprendedoras.
+- Los datos de la página de IKIGAI (misión, Instagram, web) no están en la
+  planilla: para cambiarlos, escríbele a Martín.
+
 ## Algo no funciona
 
 - **El menú IKIGAI no aparece:** recarga la planilla y espera unos segundos.

@@ -12,7 +12,10 @@ const MAX_BYTES = 8 * 1024 * 1024;
 
 async function bytesDelLogo(origen, { endpoint, raiz, codigo }) {
   if (!origen) return null;
-  if (origen.tipo === 'archivo') return readFile(path.resolve(raiz, origen.ruta));
+  if (origen.tipo === 'archivo') {
+    const buf = await readFile(path.resolve(raiz, origen.ruta));
+    return origen.pintar ? pintarSilueta(buf, origen.pintar) : buf;
+  }
   if (origen.tipo === 'drive') {
     if (!endpoint) throw new Error('logo en Drive, pero no hay endpoint');
     const r = await pedirJSON(urlLogoDrive(endpoint, codigo));
@@ -27,6 +30,13 @@ async function bytesDelLogo(origen, { endpoint, raiz, codigo }) {
     return buf;
   }
   throw new Error(`tipo de logo desconocido: ${origen.tipo}`);
+}
+
+/** Una silueta (lo que importa es su transparencia) pintada de un color. */
+async function pintarSilueta(buf, color) {
+  const { width, height } = await sharp(buf).metadata();
+  const alfa = await sharp(buf).ensureAlpha().extractChannel('alpha').toBuffer();
+  return sharp({ create: { width, height, channels: 3, background: color } }).joinChannel(alfa).png().toBuffer();
 }
 
 /** Color dominante del logo, si es un color "de marca" y no blanco, negro o gris. */
@@ -72,7 +82,7 @@ export async function procesarLogo(ficha, { endpoint, raiz, dist, advertir }) {
     const dir = path.join(dist, 'logos');
     await mkdir(dir, { recursive: true });
 
-    const nombre = (ancho, ext) => `${ficha.codigo}-${hash}-${ancho}.${ext}`;
+    const nombre = (ancho, ext) => `${ficha.archivoQR}-${hash}-${ancho}.${ext}`;
     const caja = (ancho) => sharp(base).resize(ancho, ancho, { fit: 'inside', withoutEnlargement: false });
     await writeFile(path.join(dir, nombre(240, 'webp')), await caja(240).webp({ quality: 90 }).toBuffer());
     await writeFile(path.join(dir, nombre(480, 'webp')), await caja(480).webp({ quality: 88 }).toBuffer());

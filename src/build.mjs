@@ -12,10 +12,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import sharp from 'sharp';
-import { cargarDesdeArchivo, cargarDesdeEndpoint, prepararTodo, ErrorDatos } from './datos.mjs';
+import { cargarDesdeArchivo, cargarDesdeEndpoint, cargarIkigai, prepararTodo, ErrorDatos } from './datos.mjs';
 import { procesarLogo } from './imagenes.mjs';
 import {
-  pagina404, paginaFicha, paginaIndice, paginaNoDisponible, paginaTarjetas,
+  pagina404, paginaFicha, paginaIkigai, paginaIndice, paginaNoDisponible, paginaTarjetas,
 } from './plantillas.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -130,11 +130,22 @@ async function main() {
   await cp(path.join(RAIZ, 'estaticos'), path.join(DIST, 'assets'), { recursive: true });
   await writeFile(path.join(DIST, 'assets/img/og-mercadito.png'), await imagenOG());
 
-  const ctx = { sitio: SITIO, versionAssets: await hashCarpeta(path.join(RAIZ, 'estaticos')) };
+  // La misma URL del Apps Script recibe las inscripciones al Club IKIGAI
+  // (doPost). Queda escrita en /ikigai, así que es pública: ver el README.
+  const ctx = { sitio: SITIO, versionAssets: await hashCarpeta(path.join(RAIZ, 'estaticos')), endpoint: ENDPOINT };
+  if (!ENDPOINT) advertir('Sin MERCADITO_ENDPOINT, la tarjeta del Club IKIGAI se muestra como "Muy pronto".');
 
-  await enLotes(fichas, 4, (f) => procesarLogo(f, { endpoint: ENDPOINT, raiz: RAIZ, dist: DIST, advertir }));
+  const ikigai = await cargarIkigai(path.join(RAIZ, 'datos/ikigai.json'));
+  await enLotes([ikigai, ...fichas], 4, (f) => procesarLogo(f, { endpoint: ENDPOINT, raiz: RAIZ, dist: DIST, advertir }));
 
-  const tarjetas = [];
+  // /ikigai: su URL está impresa en un QR, igual que las de /e/<código>.
+  await escribir('ikigai.html', paginaIkigai(ikigai, ctx));
+  const qrIkigai = await qr(`${SITIO}${ikigai.ruta}`);
+  await escribir('qr/ikigai.svg', qrIkigai.svg);
+  await escribir('qr/ikigai.png', qrIkigai.png);
+  await escribir('qr/ikigai.html', paginaTarjetas([{ f: ikigai, svg: qrIkigai.svg }], ctx, { titulo: ikigai.nombre, sola: true }));
+
+  const tarjetas = [{ f: ikigai, svg: qrIkigai.svg }];
   for (const f of fichas) {
     // /e/<codigo>.html: GitHub Pages lo sirve en /e/<codigo>, sin redirección.
     await escribir(`e/${f.codigo}.html`, paginaFicha(f, ctx));

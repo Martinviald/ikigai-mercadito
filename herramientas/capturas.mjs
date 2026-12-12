@@ -1,6 +1,6 @@
 // Saca capturas del sitio ya construido (dist/) con el Chrome del computador.
 //   node herramientas/capturas.mjs <carpeta-salida> [ruta ...]
-// Por defecto: índice, dos fichas, una no disponible y el 404, en celular
+// Por defecto: índice, dos fichas, /ikigai, una no disponible y el 404, en celular
 // (390 px) claro y oscuro, y el índice en escritorio.
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { crearServidor } from '../src/servir.mjs';
 
 const salida = path.resolve(process.argv[2] || 'capturas');
-const rutas = process.argv.slice(3).length ? process.argv.slice(3) : ['/', '/e/k7m2qx', '/e/y6wd3r', '/e/q9zz4a', '/no-existe', '/qr/k7m2qx'];
+const rutas = process.argv.slice(3).length ? process.argv.slice(3) : ['/', '/e/k7m2qx', '/ikigai', '/e/y6wd3r', '/e/q9zz4a', '/no-existe', '/qr/k7m2qx'];
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 await mkdir(salida, { recursive: true });
 const srv = crearServidor().listen(0, '127.0.0.1');

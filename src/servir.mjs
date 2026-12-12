@@ -41,6 +41,70 @@ export function crearServidor() {
   });
 }
 
+/**
+ * Imita el Apps Script para probar la inscripción al Club IKIGAI sin tocar la
+ * planilla real. Como Google: el POST a /exec responde una redirección 302 a
+ * otra URL (/echo), que entrega el JSON, y las dos llevan
+ * Access-Control-Allow-Origin: *. Corre en otro puerto, así que es otro
+ * origen, igual que script.google.com.
+ *
+ * Casos especiales, según el correo:
+ *   contiene "sincors"  responde sin cabeceras CORS (el navegador no la deja leer)
+ *   contiene "falla"    responde 500 con una página HTML, como Google cuando algo se cae
+ *
+ * `inscritos` guarda lo recibido, para revisarlo en las pruebas.
+ */
+export function crearEndpointPrueba() {
+  const inscritos = [];
+  const respuestas = new Map();
+  let n = 0;
+  const srv = createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    if (req.method === 'POST' && url.pathname === '/exec') {
+      let cuerpo = '';
+      req.setEncoding('utf8');
+      req.on('data', (c) => (cuerpo += c));
+      req.on('end', () => {
+        let d = {};
+        try {
+          d = JSON.parse(cuerpo);
+        } catch {
+          /* cuerpo roto: responde como el script */
+        }
+        const correo = String(d.correo || '').trim().toLowerCase();
+        const cors = correo.includes('sincors') ? {} : { 'access-control-allow-origin': '*' };
+        if (correo.includes('falla')) {
+          res.writeHead(500, { 'content-type': 'text/html', ...cors });
+          return res.end('<html><body>Error</body></html>');
+        }
+        let r;
+        if (d.accion !== 'suscribir') r = { ok: false, error: 'accion' };
+        else if (String(d.sitio_web || '').trim()) r = { ok: true };
+        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) r = { ok: false, error: 'correo' };
+        else if (!String(d.consentimiento || '').trim()) r = { ok: false, error: 'consentimiento' };
+        else if (inscritos.some((x) => x.correo === correo)) r = { ok: true, ya: true };
+        else {
+          inscritos.push({ ...d, correo });
+          r = { ok: true };
+        }
+        const id = String(++n);
+        respuestas.set(id, { r, cors });
+        res.writeHead(302, { location: `/echo?id=${id}`, ...cors });
+        res.end();
+      });
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/echo' && respuestas.has(url.searchParams.get('id'))) {
+      const { r, cors } = respuestas.get(url.searchParams.get('id'));
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', ...cors });
+      return res.end(JSON.stringify(r));
+    }
+    res.writeHead(404, { 'content-type': 'text/plain' }).end('No encontrado');
+  });
+  srv.inscritos = inscritos;
+  return srv;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   crearServidor().listen(PUERTO, '127.0.0.1', () => console.log(`Vista previa en http://localhost:${PUERTO}`));
 }

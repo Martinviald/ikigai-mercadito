@@ -106,6 +106,12 @@ export class Hoja {
     }
     return new Rango(this, a, b, c || 1, d || 1);
   }
+  appendRow(fila) {
+    const f = this.getLastRow() + 1;
+    if (f > this.maxFilas) this.maxFilas = f;
+    this.getRange(f, 1, 1, fila.length).setValues([fila]);
+    return this;
+  }
   clear() { this.celdas = new Map(); return this; }
   clearContents() { for (const x of this.celdas.values()) { x.v = ''; x.link = null; } return this; }
   hideSheet() { this.oculta = true; return this; }
@@ -263,9 +269,11 @@ export function cargarScript(rutaGs, opciones = {}) {
     }),
   };
 
-  const LockService = {
-    getDocumentLock: () => ({ tryLock: () => true, releaseLock: () => { estado.lockLiberado = true; } }),
-  };
+  const candado = () => ({
+    tryLock: () => { if (estado.lockOcupado) return false; estado.lockTomado = true; return true; },
+    releaseLock: () => { estado.lockLiberado = true; },
+  });
+  const LockService = { getDocumentLock: candado, getScriptLock: candado };
 
   const Session = {
     getActiveUser: () => {

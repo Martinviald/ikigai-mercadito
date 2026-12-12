@@ -26,6 +26,7 @@ export const ICONOS = {
   flecha: svgTrazo('<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>'),
   volver: svgTrazo('<path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/>'),
   buscar: svgTrazo('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'),
+  correo: svgTrazo('<rect x="3" y="5.5" width="18" height="13" rx="2.6"/><path d="M3.8 7l8.2 6 8.2-6"/>'),
   imprimir: svgTrazo('<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/>'),
 };
 
@@ -74,13 +75,14 @@ function barra() {
 </header>`;
 }
 
-function pie({ conVolver = true } = {}) {
+function pie({ conVolver = true, conClub = true } = {}) {
   return `<footer class="pie">
   ${conVolver ? `<a class="pie-volver" href="/">${ICONOS.volver}<span>Ver todos los emprendimientos</span></a>` : ''}
   <div class="pie-firma">
     <i class="logo-ikigai" aria-hidden="true"></i>
     <p>Forma parte del <strong>${e(SITIO.nombre)}</strong>, una iniciativa de la comunidad
     <a href="${SITIO.webComunidad}">${e(SITIO.comunidad)}</a>.</p>
+    ${conClub ? `<a class="pie-club" href="/ikigai">${ICONOS.correo}<span>Únete al Club IKIGAI: descuentos y sorteos</span></a>` : ''}
   </div>
 </footer>`;
 }
@@ -153,8 +155,12 @@ function recortar(texto, max) {
   return corte.slice(0, corte.lastIndexOf(' ') > 60 ? corte.lastIndexOf(' ') : corte.length).replace(/[,.;:\s]+$/, '') + '…';
 }
 
-export function paginaFicha(f, ctx) {
-  const url = `${ctx.sitio}/e/${f.codigo}`;
+/**
+ * Ficha de un emprendimiento. La de IKIGAI (/ikigai) usa la misma plantilla y
+ * agrega su tarjeta del club en `extra`, entre el contacto y la transferencia.
+ */
+export function paginaFicha(f, ctx, { extra = '', scripts = [], og, conClub = true } = {}) {
+  const url = `${ctx.sitio}${f.ruta || `/e/${f.codigo}`}`;
   const desc = f.mision
     ? recortar(f.mision.replace(/\s+/g, ' '), 155)
     : `${f.nombre}${f.rubro ? ` · ${f.rubro}` : ''}. Contacto y datos de transferencia en el ${SITIO.nombre}.`;
@@ -167,9 +173,10 @@ export function paginaFicha(f, ctx) {
     ${f.mision ? `<p class="mision">${e(f.mision)}</p>` : ''}
   </section>
   ${botonesContacto(f)}
+  ${extra}
   ${tarjetaTransferencia(f)}
 </main>
-${pie()}
+${pie({ conClub })}
 <div class="aviso" role="status" aria-live="polite"></div>`;
   return pagina({
     titulo: `${f.nombre} · ${SITIO.nombre}`,
@@ -179,10 +186,79 @@ ${pie()}
     acento: f.acentos,
     // Las fichas tienen datos bancarios: que no salgan en Google.
     noindex: true,
-    og: f.logo ? ctx.sitio + f.logo.og : ctx.sitio + '/assets/img/og-mercadito.png',
+    og: og || (f.logo ? ctx.sitio + f.logo.og : ctx.sitio + '/assets/img/og-mercadito.png'),
     canonica: url,
     clase: 'p-ficha',
-    scripts: ['copiar.js'],
+    scripts: ['copiar.js', ...scripts],
+  });
+}
+
+// ---------------------------------------------------------------- IKIGAI y su club
+
+/** Texto exacto que acepta quien se inscribe. Se guarda tal cual en la planilla. */
+export const CONSENTIMIENTO_CLUB =
+  'Acepto recibir correos de IKIGAI con descuentos, novedades y concursos. Puedo darme de baja cuando quiera.';
+
+function tarjetaClub(ctx) {
+  const cab = `<header class="club-cab">
+      <span class="club-ico">${ICONOS.correo}</span>
+      <h2 id="club-titulo">Únete al Club IKIGAI</h2>
+      <p>Recibe descuentos de las emprendedoras, novedades de la comunidad y participa en los concursos y sorteos del ${e(SITIO.nombre)}.</p>
+    </header>`;
+  if (!ctx.endpoint) {
+    // Sin la planilla conectada (vista previa local, datos de ejemplo) no hay
+    // dónde guardar los correos: la tarjeta lo dice en vez de fallar.
+    return `<section class="club" id="club" aria-labelledby="club-titulo">
+    ${cab}
+    <div class="club-pronto">
+      <p class="u">Muy pronto</p>
+      <p>Pronto podrás inscribirte aquí. Mientras tanto, síguenos en Instagram para enterarte de todo.</p>
+    </div>
+  </section>`;
+  }
+  return `<section class="club" id="club" aria-labelledby="club-titulo">
+    ${cab}
+    <form class="club-form" action="${e(ctx.endpoint)}" method="post" data-endpoint="${e(ctx.endpoint)}" novalidate>
+      <div class="campo">
+        <label for="club-correo">Correo</label>
+        <input id="club-correo" name="correo" type="email" required maxlength="254" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="tu@correo.com" aria-describedby="club-correo-error">
+        <p class="campo-error" id="club-correo-error" hidden></p>
+      </div>
+      <div class="campo">
+        <label for="club-nombre">Nombre <span class="opcional">(opcional)</span></label>
+        <input id="club-nombre" name="nombre" type="text" maxlength="80" autocomplete="given-name" autocapitalize="words" placeholder="¿Cómo te llamas?">
+      </div>
+      <div class="club-trampa" aria-hidden="true">
+        <label for="club-sitio">Deja este campo vacío</label>
+        <input id="club-sitio" name="sitio_web" type="text" tabindex="-1" autocomplete="off">
+      </div>
+      <div class="consentimiento">
+        <input id="club-acepto" name="acepto" type="checkbox" required aria-describedby="club-acepto-error">
+        <label for="club-acepto">${e(CONSENTIMIENTO_CLUB)}</label>
+      </div>
+      <p class="campo-error" id="club-acepto-error" hidden></p>
+      <button type="submit" class="copiar club-enviar"><span class="club-enviar-txt">Unirme al club</span></button>
+      <div class="club-error" role="alert" hidden>
+        <p>No pudimos guardar tu correo. Revisa tu conexión y vuelve a intentarlo.</p>
+        <button type="button" class="boton sec club-reintentar">Volver a intentar</button>
+      </div>
+      <p class="club-letra">Solo IKIGAI usará tus datos, para enviarte estos correos, y no los compartimos con nadie. Para darte de baja o pedir que los borremos, responde cualquiera de nuestros correos o escríbenos por Instagram.</p>
+      <p class="vh" role="status" aria-live="polite" data-estado></p>
+    </form>
+    <div class="club-listo" tabindex="-1" hidden>
+      <span class="club-listo-ico">${ICONOS.listo}</span>
+      <p class="club-listo-titulo">¡Listo! Ya estás en el Club IKIGAI</p>
+      <p class="club-listo-txt">Te escribiremos con descuentos, novedades y sorteos del ${e(SITIO.nombre)}.</p>
+    </div>
+  </section>`;
+}
+
+export function paginaIkigai(f, ctx) {
+  return paginaFicha(f, ctx, {
+    extra: tarjetaClub(ctx),
+    scripts: ctx.endpoint ? ['club.js'] : [],
+    og: ctx.sitio + '/assets/img/og-mercadito.png',
+    conClub: false,
   });
 }
 
@@ -203,6 +279,16 @@ export function paginaIndice(fichas, ctx) {
     </li>`,
     )
     .join('\n    ');
+
+  const destacado = `<a class="destacado" href="/ikigai">
+    <span class="destacado-marca"><i class="marca" aria-hidden="true"></i></span>
+    <span class="destacado-txt">
+      <span class="u">Club IKIGAI</span>
+      <span class="destacado-titulo">Descuentos, novedades y sorteos del mercadito</span>
+      <span class="destacado-sub">Conoce IKIGAI y únete con tu correo</span>
+    </span>
+    ${ICONOS.flecha}
+  </a>`;
 
   const contenido = fichas.length
     ? `${
@@ -232,6 +318,7 @@ export function paginaIndice(fichas, ctx) {
   ${fichas.length ? `<p class="cuenta u">${fichas.length} ${fichas.length === 1 ? 'emprendimiento' : 'emprendimientos'}</p>` : ''}
 </header>
 <main class="indice-main">
+  ${destacado}
   ${contenido}
 </main>
 ${pie({ conVolver: false })}`;
@@ -289,7 +376,10 @@ export function pagina404(ctx) {
 // ---------------------------------------------------------------- tarjetas QR
 
 function tarjetaQR(f, svgQR, ctx) {
-  const corta = `${ctx.sitio.replace(/^https?:\/\//, '')}/e/${f.codigo}`;
+  const corta = `${ctx.sitio.replace(/^https?:\/\//, '')}${f.ruta}`;
+  const llamado = f.esIkigai
+    ? 'Escanea y únete al Club IKIGAI:<br>descuentos, novedades y sorteos'
+    : 'Escanea para ver mis datos<br>de transferencia y contacto';
   return `<article class="qr-tarjeta" style="--a-claro:${f.acentos.claro};--a-oscuro:${f.acentos.claro}">
     <header class="qr-cab"><i class="marca" aria-hidden="true"></i><span class="u">${e(SITIO.nombre)}</span></header>
     <div class="qr-id">
@@ -297,7 +387,7 @@ function tarjetaQR(f, svgQR, ctx) {
       <h2>${e(f.nombre)}</h2>
     </div>
     <div class="qr-codigo">${svgQR}</div>
-    <p class="qr-llamado">Escanea para ver mis datos<br>de transferencia y contacto</p>
+    <p class="qr-llamado">${llamado}</p>
     <p class="qr-url">${e(corta)}</p>
   </article>`;
 }
@@ -318,7 +408,7 @@ export function paginaTarjetas(items, ctx, { titulo, sola = false }) {
   </div>
   <div class="qr-botones">
     <button type="button" class="boton" onclick="print()">${ICONOS.imprimir} Imprimir</button>
-    ${sola ? `<a class="boton sec" href="/qr/${items[0].f.codigo}.png" download="qr-${items[0].f.codigo}.png">Descargar solo el QR (PNG)</a>` : ''}
+    ${sola ? `<a class="boton sec" href="/qr/${items[0].f.archivoQR}.png" download="qr-${items[0].f.archivoQR}.png">Descargar solo el QR (PNG)</a>` : ''}
   </div>
 </div>
 <main class="qr-hoja${sola ? ' sola' : ''}">

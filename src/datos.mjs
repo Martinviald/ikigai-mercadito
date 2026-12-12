@@ -66,14 +66,14 @@ export { pedirJSON };
  * Valida y normaliza un emprendimiento. Nunca lanza: devuelve la ficha y la
  * lista de errores, para poder informarlos todos de una vez.
  */
-export function normalizar(e) {
+export function normalizar(e, { sinCodigo = false } = {}) {
   const errores = [];
   const codigo = limpiar(e.codigo).toLowerCase();
   const nombre = limpiar(e.nombre);
   const etiqueta = nombre || codigo || '(sin nombre)';
   const err = (m) => errores.push(`${etiqueta}: ${m}`);
 
-  if (!RE_CODIGO.test(codigo)) err(`el código "${e.codigo ?? ''}" no es válido`);
+  if (!sinCodigo && !RE_CODIGO.test(codigo)) err(`el código "${e.codigo ?? ''}" no es válido`);
   if (!nombre) err('falta el nombre');
 
   // Contacto: un dato mal escrito es un error, no algo que se omite en
@@ -125,6 +125,10 @@ export function normalizar(e) {
 
   const ficha = {
     codigo,
+    // Dirección fija de la ficha: es lo que codifica su QR.
+    ruta: `/e/${codigo}`,
+    // Nombre de sus archivos en /qr/ (svg, png, html).
+    archivoQR: codigo,
     nombre,
     rubro: limpiar(e.rubro),
     mision: String(e.mision ?? '').trim(),
@@ -143,6 +147,27 @@ export function normalizar(e) {
     textoCopiar: transferencia ? textoTransferencia(transferencia) : '',
   };
   return { ficha, errores };
+}
+
+/**
+ * La ficha de IKIGAI (/ikigai) sale de datos/ikigai.json, no de la planilla.
+ * Pasa por la misma validación que una ficha normal: un WhatsApp o un RUT mal
+ * escrito en ese archivo detiene el build igual que en la planilla.
+ */
+export async function cargarIkigai(ruta, { raiz } = {}) {
+  const crudo = JSON.parse(await readFile(ruta, 'utf8'));
+  const { ficha, errores } = normalizar({ ...crudo, codigo: '' }, { sinCodigo: true });
+  if (errores.length) {
+    throw new ErrorDatos('datos/ikigai.json tiene datos que no se pueden publicar:\n  - ' + errores.join('\n  - '));
+  }
+  ficha.codigo = null;
+  ficha.ruta = '/ikigai';
+  ficha.archivoQR = 'ikigai';
+  ficha.esIkigai = true;
+  // El logo de IKIGAI es una silueta blanca (se usa como máscara en el CSS):
+  // para el recuadro blanco de la ficha se pinta del color de la marca.
+  ficha.logoOrigen = { tipo: 'archivo', ruta: 'estaticos/img/logo-ikigai.png', pintar: ficha.acentos.base };
+  return ficha;
 }
 
 /** Valida el conjunto completo. Lanza ErrorDatos con todos los problemas juntos. */

@@ -114,7 +114,7 @@ test('configurar() en una planilla vacía crea las hojas, las cabeceras y dos ej
   ctx.configurar();
 
   const nombres = estado.libro.getSheets().map((h) => h.getName());
-  for (const n of ['Emprendimientos', 'Registro', 'Instrucciones', '_publicado']) assert.ok(nombres.includes(n), 'falta la hoja ' + n);
+  for (const n of ['Emprendimientos', 'Registro', 'Instrucciones', '_publicado', 'Club IKIGAI']) assert.ok(nombres.includes(n), 'falta la hoja ' + n);
   assert.equal(nombres[0], 'Emprendimientos', 'la hoja vacía inicial se reutiliza');
 
   assert.deepEqual(columnas(estado), plano(ctx.COLUMNAS.map((c) => c.titulo)));
@@ -142,7 +142,7 @@ test('configurar() en una planilla vacía crea las hojas, las cabeceras y dos ej
   // Se puede correr dos veces sin duplicar nada.
   ctx.configurar();
   assert.deepEqual(columnas(estado), plano(ctx.COLUMNAS.map((c) => c.titulo)));
-  assert.equal(estado.libro.getSheets().length, 4);
+  assert.equal(estado.libro.getSheets().length, 5);
   assert.equal(estado.carpetas.length, 1, 'reutiliza la carpeta de logos');
   assert.equal(hoja(estado).getLastRow(), 3, 'no vuelve a cargar los ejemplos');
 });
@@ -699,4 +699,157 @@ test('traerRespuestas() sin formulario creado avisa y no toca nada', () => {
   ctx.configurar();
   ctx.traerRespuestas();
   assert.equal(ultimaAlerta(estado).titulo, 'Todavía no hay formulario');
+});
+
+// ------------------------------------------------------------ Club IKIGAI (doPost)
+
+const CONSENTIMIENTO = 'Acepto recibir correos de IKIGAI con descuentos, novedades y concursos. Puedo darme de baja cuando quiera.';
+
+/** Como llega desde el sitio: JSON en un cuerpo text/plain. */
+function doPost(ctx, cuerpo, { crudo = false } = {}) {
+  const contents = crudo ? cuerpo : JSON.stringify(cuerpo);
+  const salida = ctx.doPost({ postData: { contents, type: 'text/plain' }, parameter: {} });
+  assert.equal(salida.getMimeType(), 'application/json', 'siempre JSON');
+  return JSON.parse(salida.getContent());
+}
+
+const suscripcion = (extra) => ({ accion: 'suscribir', correo: 'ana@ejemplo.cl', nombre: 'Ana', consentimiento: CONSENTIMIENTO, origen: 'sitio /ikigai', sitio_web: '', ...extra });
+
+function filasClub(estado) {
+  const h = hoja(estado, 'Club IKIGAI');
+  const n = h.getLastRow();
+  return n < 2 ? [] : h.getRange(2, 1, n - 1, 6).getValues();
+}
+
+test('configurar() crea la hoja Club IKIGAI con cabecera, protección de aviso y una sola vez', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  ctx.configurar();
+  const h = hoja(estado, 'Club IKIGAI');
+  assert.equal(h.getRange(1, 1, 1, 6).getValues()[0].join('|'), 'Fecha|Correo|Nombre|Origen|Consentimiento|Baja');
+  assert.equal(h.getRange(1, 1).getBackgrounds()[0][0], '#546038');
+  const protecciones = h.getProtections();
+  assert.equal(protecciones.length, 1, 'no duplica la protección');
+  assert.equal(protecciones[0].isWarningOnly(), true);
+  const instrucciones = hoja(estado, 'Instrucciones').getRange(1, 1, 40, 1).getValues().map((f) => f[0]).join('\n');
+  assert.match(instrucciones, /Club IKIGAI/);
+  assert.match(instrucciones, /Descargar/);
+});
+
+test('doPost: una inscripción válida se guarda normalizada', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  const r = doPost(ctx, suscripcion({ correo: '  Ana.Perez@Ejemplo.CL ', nombre: '  Ana   Pérez ' }));
+  assert.deepEqual(r, { ok: true });
+  const filas = filasClub(estado);
+  assert.equal(filas.length, 1);
+  const [fecha, correo, nombre, origen, consentimiento, baja] = filas[0];
+  assert.ok(fecha instanceof Date || Object.prototype.toString.call(fecha) === '[object Date]');
+  assert.equal(correo, 'ana.perez@ejemplo.cl');
+  assert.equal(nombre, 'Ana Pérez');
+  assert.equal(origen, 'sitio /ikigai');
+  assert.equal(consentimiento, CONSENTIMIENTO);
+  assert.equal(baja, '');
+  assert.equal(estado.lockTomado, true);
+  assert.equal(estado.lockLiberado, true);
+});
+
+test('doPost: crea la hoja si nadie corrió configurar() después de actualizar el script', () => {
+  const { ctx, estado } = nuevoEntorno();
+  estado.propiedades.SPREADSHEET_ID = 'libro-de-prueba';
+  assert.deepEqual(doPost(ctx, suscripcion()), { ok: true });
+  assert.equal(filasClub(estado).length, 1);
+});
+
+test('doPost: un correo inválido se rechaza y no se guarda', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  for (const correo of ['', 'ana', 'ana@', 'ana@ejemplo', 'ana @ejemplo.cl', 'a@b.c', 'x'.repeat(250) + '@ejemplo.cl']) {
+    assert.deepEqual(doPost(ctx, suscripcion({ correo })), { ok: false, error: 'correo' }, correo);
+  }
+  assert.equal(filasClub(estado).length, 0);
+});
+
+test('doPost: el mismo correo con otras mayúsculas no se duplica y responde ya:true', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  assert.deepEqual(doPost(ctx, suscripcion({ correo: 'ana@ejemplo.cl' })), { ok: true });
+  assert.deepEqual(doPost(ctx, suscripcion({ correo: 'ANA@Ejemplo.cl' })), { ok: true, ya: true });
+  assert.equal(filasClub(estado).length, 1);
+});
+
+test('doPost: quien se dio de baja y vuelve a inscribirse queda activa en la misma fila', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  doPost(ctx, suscripcion());
+  hoja(estado, 'Club IKIGAI').getRange(2, 6).setValue('12-12-2026');
+  assert.deepEqual(doPost(ctx, suscripcion()), { ok: true, reactivada: true });
+  const filas = filasClub(estado);
+  assert.equal(filas.length, 1);
+  assert.equal(filas[0][5], '');
+});
+
+test('doPost: con la trampa llena responde ok sin guardar nada', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  assert.deepEqual(doPost(ctx, suscripcion({ sitio_web: 'https://spam.example' })), { ok: true });
+  assert.equal(filasClub(estado).length, 0);
+});
+
+test('doPost: sin consentimiento se rechaza', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  assert.deepEqual(doPost(ctx, suscripcion({ consentimiento: '' })), { ok: false, error: 'consentimiento' });
+  assert.deepEqual(doPost(ctx, suscripcion({ consentimiento: undefined })), { ok: false, error: 'consentimiento' });
+  assert.equal(filasClub(estado).length, 0);
+});
+
+test('doPost: recorta los largos y no deja entrar fórmulas', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  doPost(ctx, suscripcion({ nombre: '=HYPERLINK("http://malo")' + 'x'.repeat(200), origen: 'o'.repeat(500), consentimiento: CONSENTIMIENTO + 'z'.repeat(1000) }));
+  const [, , nombre, origen, consentimiento] = filasClub(estado)[0];
+  assert.ok(nombre.length <= 80);
+  // Sheets guarda "'=..." como texto: el apóstrofo no se ve y no se evalúa.
+  assert.equal(ctx.celdaSegura_('=1+1'), "'=1+1");
+  assert.equal(ctx.celdaSegura_('ana@ejemplo.cl'), 'ana@ejemplo.cl');
+  assert.equal(hoja(estado, 'Club IKIGAI').celda(2, 3).fmt, '@', 'la columna está en texto plano');
+  assert.ok(String(nombre).startsWith('=HYPERLINK'), 'el texto se conserva tal cual, como texto');
+  assert.ok(origen.length <= 60);
+  assert.ok(consentimiento.length <= 400);
+});
+
+test('doPost: siempre JSON, también con cuerpo roto, otra acción, sin cuerpo o con la planilla ocupada', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  assert.deepEqual(doPost(ctx, '{no es json', { crudo: true }), { ok: false, error: 'accion' });
+  assert.deepEqual(doPost(ctx, { accion: 'borrar_todo' }), { ok: false, error: 'accion' });
+  const sinNada = ctx.doPost(undefined);
+  assert.equal(sinNada.getMimeType(), 'application/json');
+  assert.deepEqual(JSON.parse(sinNada.getContent()), { ok: false, error: 'accion' });
+  estado.lockOcupado = true;
+  assert.deepEqual(doPost(ctx, suscripcion()), { ok: false, error: 'ocupado' });
+  estado.lockOcupado = false;
+  // Si algo falla adentro, responde JSON y no filtra el detalle.
+  estado.libro.getSheetByName = () => { throw new Error('Sheets se cayó con datos internos'); };
+  const r = doPost(ctx, suscripcion());
+  assert.deepEqual(r, { ok: false, error: 'interno' });
+});
+
+test('doPost: sin JavaScript, el formulario llega como campos y también se guarda', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  const salida = ctx.doPost({ postData: { contents: 'correo=bea%40ejemplo.cl&acepto=on', type: 'application/x-www-form-urlencoded' }, parameter: { correo: 'bea@ejemplo.cl', acepto: 'on', sitio_web: '' } });
+  assert.deepEqual(JSON.parse(salida.getContent()), { ok: true });
+  assert.equal(filasClub(estado)[0][1], 'bea@ejemplo.cl');
+  assert.equal(filasClub(estado)[0][4], CONSENTIMIENTO);
+});
+
+test('doGet sigue respondiendo igual después de agregar doPost', () => {
+  const { ctx } = nuevoEntorno();
+  ctx.configurar();
+  doPost(ctx, suscripcion());
+  const r = doGet(ctx);
+  assert.deepEqual(Object.keys(r).sort(), ['emprendimientos', 'no_disponibles', 'publicado_en', 'version']);
+  assert.ok(!JSON.stringify(r).includes('ana@ejemplo.cl'), 'los correos del club nunca salen por doGet');
 });

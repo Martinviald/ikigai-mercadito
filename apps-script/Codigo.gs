@@ -17,6 +17,9 @@
  *       Entrega esa foto como JSON. El build del sitio la lee de acá.
  *       Solo entrega lo publicado: las notas internas y los borradores nunca
  *       salen de la planilla.
+ *   doPost()  (accion "suscribir")
+ *       Recibe las inscripciones al Club IKIGAI desde mercadito.ikigaiwoman.cl/ikigai
+ *       y las anota en la hoja "Club IKIGAI". Nunca publica ni lee nada más.
  *
  * Lo que se publica es la foto, no la planilla en vivo: se puede editar con
  * calma y nada cambia en el sitio hasta apretar "Publicar cambios".
@@ -30,6 +33,7 @@ var CONFIG = {
   HOJA_FOTO: '_publicado',
   HOJA_REGISTRO: 'Registro',
   HOJA_INSTRUCCIONES: 'Instrucciones',
+  HOJA_CLUB: 'Club IKIGAI',
   ALFABETO: 'abcdefghjkmnpqrstuvwxyz23456789',
   LARGO_CODIGO: 6,
   MAX_LOGO_BYTES: 8 * 1024 * 1024,
@@ -537,6 +541,141 @@ function logoDe_(foto, codigo) {
   return { mime: blob.getContentType(), base64: Utilities.base64Encode(blob.getBytes()) };
 }
 
+// =========================================================================
+// Club IKIGAI: inscripciones desde el sitio
+// =========================================================================
+
+// Columnas de la hoja "Club IKIGAI". El script las lee por posición: no las
+// reordenes. "Baja" la llena IKIGAI a mano (con la fecha) cuando alguien pide
+// no recibir más correos.
+var COLUMNAS_CLUB = ['Fecha', 'Correo', 'Nombre', 'Origen', 'Consentimiento', 'Baja'];
+var MAX_CLUB = { correo: 254, nombre: 80, origen: 60, consentimiento: 400 };
+
+/**
+ * El sitio manda JSON como text/plain (así el navegador no hace la consulta
+ * previa de CORS). Sin JavaScript, el formulario llega como campos normales:
+ * se aceptan las dos formas. Siempre responde JSON, nunca HTML.
+ *
+ *   { ok: true }               inscrita
+ *   { ok: true, ya: true }     ese correo ya estaba inscrito
+ *   { ok: false, error: 'correo' | 'consentimiento' | 'accion' | 'ocupado' | 'interno' }
+ */
+function doPost(e) {
+  try {
+    var datos = datosPost_(e);
+    if (datos.accion !== 'suscribir') return json_({ ok: false, error: 'accion' });
+    return json_(suscribir_(datos));
+  } catch (err) {
+    // El detalle queda en los registros del script, no en la respuesta pública.
+    console.error('doPost: ' + (err && err.stack || err));
+    return json_({ ok: false, error: 'interno' });
+  }
+}
+
+function datosPost_(e) {
+  var contenido = e && e.postData && e.postData.contents;
+  if (contenido && /^\s*\{/.test(contenido)) {
+    try {
+      var o = JSON.parse(contenido);
+      if (o && typeof o === 'object') return o;
+    } catch (err) {
+      // No era JSON: se sigue con los parámetros del formulario.
+    }
+  }
+  var p = (e && e.parameter) || {};
+  var o2 = {};
+  Object.keys(p).forEach(function (k) { o2[k] = p[k]; });
+  if (!o2.accion && o2.correo) o2.accion = 'suscribir';
+  if (o2.acepto && !o2.consentimiento) o2.consentimiento = 'Acepto recibir correos de IKIGAI con descuentos, novedades y concursos. Puedo darme de baja cuando quiera.';
+  return o2;
+}
+
+function textoClub_(v, max) {
+  return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+/** Lo mismo que valida el sitio (estaticos/club.js). */
+function correoClubValido_(c) {
+  return c.length <= MAX_CLUB.correo && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c);
+}
+
+/** Un texto que empieza con = + - @ sería una fórmula en Sheets: se escapa. */
+function celdaSegura_(s) {
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+
+function suscribir_(d) {
+  // Trampa para robots: un campo oculto que una persona nunca llena. Se
+  // responde "ok" para que el robot no aprenda nada, pero no se guarda.
+  if (textoClub_(d.sitio_web, 200)) return { ok: true };
+
+  var correo = textoClub_(d.correo, 400).toLowerCase();
+  if (!correoClubValido_(correo)) return { ok: false, error: 'correo' };
+  var consentimiento = textoClub_(d.consentimiento, MAX_CLUB.consentimiento);
+  if (!consentimiento) return { ok: false, error: 'consentimiento' };
+  var nombre = textoClub_(d.nombre, MAX_CLUB.nombre);
+  var origen = textoClub_(d.origen, MAX_CLUB.origen) || 'sitio';
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { ok: false, error: 'ocupado' };
+  try {
+    var hoja = hojaClub_();
+    var n = hoja.getLastRow() - 1;
+    if (n > 0) {
+      var filas = hoja.getRange(2, 2, n, COLUMNAS_CLUB.length - 1).getValues();
+      for (var i = 0; i < filas.length; i++) {
+        if (String(filas[i][0]).trim().toLowerCase() !== correo) continue;
+        var fila = i + 2;
+        // Se había dado de baja y vuelve a inscribirse: se anota el nuevo
+        // consentimiento y se borra la baja.
+        if (String(filas[i][4]).trim()) {
+          hoja.getRange(fila, 1).setValue(new Date());
+          hoja.getRange(fila, 5, 1, 2).setValues([[celdaSegura_(consentimiento), '']]);
+          return { ok: true, reactivada: true };
+        }
+        return { ok: true, ya: true };
+      }
+    }
+    hoja.appendRow([new Date(), celdaSegura_(correo), celdaSegura_(nombre), celdaSegura_(origen), celdaSegura_(consentimiento), '']);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function hojaClub_() {
+  var libro = libro_();
+  return libro.getSheetByName(CONFIG.HOJA_CLUB) || configurarClub_(libro);
+}
+
+/** Crea o arregla la hoja "Club IKIGAI". Se puede correr más de una vez. */
+function configurarClub_(libro) {
+  var hoja = libro.getSheetByName(CONFIG.HOJA_CLUB) || libro.insertSheet(CONFIG.HOJA_CLUB);
+  if (hoja.getLastRow() === 0) hoja.getRange(1, 1, 1, COLUMNAS_CLUB.length).setValues([COLUMNAS_CLUB]);
+  hoja.getRange(1, 1, 1, COLUMNAS_CLUB.length)
+    .setBackground(COLOR.cabecera).setFontWeight('bold').setFontColor('#ffffff').setVerticalAlignment('middle');
+  hoja.setFrozenRows(1);
+  hoja.setColumnWidth(1, 140);
+  hoja.setColumnWidth(2, 240);
+  hoja.setColumnWidth(3, 160);
+  hoja.setColumnWidth(4, 120);
+  hoja.setColumnWidth(5, 420);
+  hoja.setColumnWidth(6, 120);
+  hoja.getRange('A2:A').setNumberFormat('dd-mm-yyyy hh:mm');
+  // Texto plano: un correo o un nombre nunca se convierte en número o fórmula.
+  hoja.getRange('B2:E').setNumberFormat('@');
+  hoja.getRange(1, 2).setNote('Se guarda en minúsculas. Un mismo correo se anota una sola vez.');
+  hoja.getRange(1, 5).setNote('El texto exacto que aceptó la persona al inscribirse.');
+  hoja.getRange(1, 6).setNote('Si alguien pide no recibir más correos, escribe aquí la fecha. No borres la fila: así no se vuelve a inscribir sin querer en una importación.');
+  var protegida = hoja.getProtections(SpreadsheetApp.ProtectionType.SHEET).some(function (p) {
+    return /^Club IKIGAI/.test(p.getDescription());
+  });
+  if (!protegida) {
+    hoja.protect().setDescription('Club IKIGAI: la llena el sitio. Edita solo la columna Baja.').setWarningOnly(true);
+  }
+  return hoja;
+}
+
 function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -989,6 +1128,7 @@ function configurar() {
 
   if (nueva) cargarEjemplos_(hoja, cols);
   configurarRegistro_(libro);
+  configurarClub_(libro);
   configurarInstrucciones_(libro);
   if (!libro.getSheetByName(CONFIG.HOJA_FOTO)) crearHojaFoto_(libro);
   var carpeta = carpetaLogos_();
@@ -1077,12 +1217,18 @@ function configurarInstrucciones_(libro) {
     ['• Si el emprendimiento ya está en la hoja (mismo Instagram o mismo nombre), se actualiza su fila sin tocar el Estado ni el Código. Si no, se agrega en Borrador.'],
     ['• Revisa las filas marcadas en amarillo antes de publicar: lo que escribe la emprendedora pasa tal cual.'],
     [''],
+    ['Club IKIGAI (correos para descuentos y sorteos)'],
+    ['• Quienes se inscriben en ' + CONFIG.SITIO + '/ikigai quedan en la hoja "' + CONFIG.HOJA_CLUB + '": fecha, correo, nombre, de dónde vino y el texto que aceptó.'],
+    ['• Para exportarlos: abre esa hoja y usa Archivo → Descargar → Valores separados por comas (.csv). Antes, quita las filas con fecha en "Baja".'],
+    ['• Si alguien pide no recibir más correos, escribe la fecha en su columna "Baja" (no borres la fila) y sácala de tu lista de envío.'],
+    ['• Usa estos correos solo para lo que aceptaron: descuentos, novedades y concursos de IKIGAI. No los compartas con nadie.'],
+    [''],
     ['Sitio: ' + CONFIG.SITIO],
   ];
   hoja.getRange(1, 1, t.length, 1).setValues(t).setWrap(true).setVerticalAlignment('top');
   hoja.setColumnWidth(1, 820);
   hoja.getRange('A1').setFontSize(16).setFontWeight('bold').setFontColor(COLOR.cabecera);
-  ['A3', 'A9', 'A15', 'A20', 'A25'].forEach(function (a) { hoja.getRange(a).setFontWeight('bold').setFontSize(12).setFontColor(COLOR.cabecera); });
+  ['A3', 'A9', 'A15', 'A20', 'A25', 'A31'].forEach(function (a) { hoja.getRange(a).setFontWeight('bold').setFontSize(12).setFontColor(COLOR.cabecera); });
   hoja.setHiddenGridlines(true);
 }
 
