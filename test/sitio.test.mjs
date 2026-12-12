@@ -129,7 +129,7 @@ test('nada de lo escrito por la planilla se inyecta como HTML', async () => {
   assert.doesNotMatch(html, /<script>alert|<img src=x/);
 });
 
-// ------------------------------------------------------------ /ikigai y el Club IKIGAI
+// ------------------------------------------------------------ /ikigai y la Comunidad IKIGAI
 
 /** Página /ikigai recién cargada, en una pestaña aparte. */
 async function paginaIkigai() {
@@ -156,14 +156,14 @@ test('/ikigai muestra la ficha de IKIGAI con lo que existe, sin WhatsApp ni tran
   assert.equal(await p.getAttribute('.accion >> nth=1', 'href'), 'https://ikigaiwoman.cl/');
   assert.equal(await p.$('.transfer'), null);
   assert.equal(await p.$('.pie-club'), null, 'en /ikigai el pie no se enlaza a sí mismo');
-  assert.equal((await p.textContent('#club-titulo')).trim(), 'Únete al Club IKIGAI');
+  assert.equal((await p.textContent('#club-titulo')).trim(), 'Únete a la Comunidad IKIGAI');
   assert.match(await p.getAttribute('html', 'style'), /--a-claro:#546038;.*--a-base:#546038/);
   const html = await readFile('dist/ikigai.html', 'utf8');
   assert.match(html, /<meta name="robots" content="noindex/);
   assert.match(html, /<link rel="canonical" href="https:\/\/mercadito\.ikigaiwoman\.cl\/ikigai">/);
 });
 
-test('el formulario del club es accesible: etiquetas, aria-live, trampa oculta y áreas de 44 px', async () => {
+test('el formulario de la comunidad es accesible: etiquetas, aria-live, trampa oculta y áreas de 44 px', async () => {
   await p.goto(base + '/ikigai');
   for (const id of ['club-correo', 'club-nombre', 'club-acepto']) {
     assert.ok(await p.$(`label[for="${id}"]`), `falta la etiqueta de #${id}`);
@@ -214,7 +214,7 @@ test('club: inscripción con teclado, luego el mismo correo en mayúsculas cuent
   assert.equal(await pg.isChecked('#club-acepto'), true);
   await pg.keyboard.press('Enter');
   await pg.waitForSelector('.club-listo:not([hidden])');
-  assert.equal((await pg.textContent('.club-listo-titulo')).trim(), '¡Listo! Ya estás en el Club IKIGAI');
+  assert.equal((await pg.textContent('.club-listo-titulo')).trim(), '¡Listo! Ya eres parte de la Comunidad IKIGAI');
   assert.equal(await pg.evaluate(() => document.activeElement.className), 'club-listo');
   assert.equal(await pg.isVisible('.club-form'), false);
   const guardado = fake.inscritos.find((x) => x.correo === 'clara@ejemplo.cl');
@@ -227,7 +227,7 @@ test('club: inscripción con teclado, luego el mismo correo en mayúsculas cuent
   await llenar(pg2, { correo: 'CLARA@ejemplo.CL' });
   await pg2.click('.club-enviar');
   await pg2.waitForSelector('.club-listo:not([hidden])');
-  assert.equal((await pg2.textContent('.club-listo-titulo')).trim(), '¡Listo! Ya estás en el Club IKIGAI');
+  assert.equal((await pg2.textContent('.club-listo-titulo')).trim(), '¡Listo! Ya eres parte de la Comunidad IKIGAI');
   assert.match(await pg2.textContent('.club-listo-txt'), /ya estaba inscrito/);
   assert.equal(fake.inscritos.filter((x) => x.correo === 'clara@ejemplo.cl').length, 1);
   await pg2.close();
@@ -265,7 +265,7 @@ test('club: si el navegador no deja leer la respuesta (CORS), reenvía a ciegas 
   await llenar(pg, { correo: 'sincors@ejemplo.cl' });
   await pg.click('.club-enviar');
   await pg.waitForSelector('.club-listo:not([hidden])');
-  assert.equal((await pg.textContent('.club-listo-titulo')).trim(), '¡Listo! Ya estás en el Club IKIGAI');
+  assert.equal((await pg.textContent('.club-listo-titulo')).trim(), '¡Listo! Ya eres parte de la Comunidad IKIGAI');
   // El primer envío llegó aunque no se pudo leer; el segundo no duplica.
   assert.equal(fake.inscritos.filter((x) => x.correo === 'sincors@ejemplo.cl').length, 1);
   await pg.close();
@@ -281,14 +281,14 @@ test('club: la trampa llena responde "listo" pero no guarda', async () => {
   await pg.close();
 });
 
-test('sin endpoint (vista previa o datos de ejemplo), la tarjeta del club dice "Muy pronto"', async () => {
+test('sin endpoint (vista previa o datos de ejemplo), la tarjeta de la comunidad dice "Muy pronto"', async () => {
   const { cargarIkigai } = await import('../src/datos.mjs');
   const { paginaIkigai: plantilla } = await import('../src/plantillas.mjs');
   const f = await cargarIkigai('datos/ikigai.json');
   const html = plantilla(f, { sitio: SITIO, versionAssets: 'x', endpoint: '' });
   assert.match(html, /class="club-pronto"/);
   assert.doesNotMatch(html, /<form|club\.js/);
-  assert.match(html, /Únete al Club IKIGAI/);
+  assert.match(html, /Únete a la Comunidad IKIGAI/);
 });
 
 test('el índice destaca /ikigai y todas las páginas lo enlazan desde el pie', async () => {
@@ -317,6 +317,6 @@ test('el QR de /ikigai apunta a su URL fija y está en la hoja de tarjetas', asy
   assert.equal(urls[0], 'mercadito.ikigaiwoman.cl/ikigai');
   assert.equal(urls.length, 14);
   await p.goto(base + '/qr/ikigai');
-  assert.match(await p.textContent('.qr-llamado'), /Club IKIGAI/);
+  assert.match(await p.textContent('.qr-llamado'), /Comunidad IKIGAI/);
   assert.equal(await p.getAttribute('a[download]', 'href'), '/qr/ikigai.png');
 });

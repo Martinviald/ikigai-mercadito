@@ -1,4 +1,4 @@
-// Inscripción al Club IKIGAI (página /ikigai).
+// Inscripción a la Comunidad IKIGAI (página /ikigai).
 //
 // Manda el correo al Apps Script de la planilla (doPost, accion "suscribir").
 // El cuerpo va como texto plano con JSON adentro: así el navegador no hace la
@@ -61,13 +61,13 @@
     boton.disabled = si;
     boton.setAttribute('aria-busy', si ? 'true' : 'false');
     form.classList.toggle('enviando', si);
-    botonTxt.textContent = si ? 'Enviando…' : 'Unirme al club';
+    botonTxt.textContent = si ? 'Enviando…' : 'Unirme a la comunidad';
     if (si) estado.textContent = 'Enviando tu inscripción…';
   }
 
   function mostrarListo(r) {
     if (r && r.ya) {
-      listoTitulo.textContent = '¡Listo! Ya estás en el Club IKIGAI';
+      listoTitulo.textContent = '¡Listo! Ya eres parte de la Comunidad IKIGAI';
       listoTxt.textContent = 'Este correo ya estaba inscrito. Te seguiremos escribiendo con descuentos, novedades y sorteos.';
     }
     form.hidden = true;

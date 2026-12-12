@@ -610,7 +610,7 @@ h1, h2, h3, p { margin: 0; }
   .destacado { background: #3a4427; box-shadow: var(--sombra-alta), 0 0 0 1px var(--line); }
 }
 
-/* enlace al club en el pie */
+/* enlace a la comunidad en el pie */
 .pie-club {
   display: inline-flex;
   align-items: center;

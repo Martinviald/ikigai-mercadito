@@ -18,8 +18,8 @@
  *       Solo entrega lo publicado: las notas internas y los borradores nunca
  *       salen de la planilla.
  *   doPost()  (accion "suscribir")
- *       Recibe las inscripciones al Club IKIGAI desde mercadito.ikigaiwoman.cl/ikigai
- *       y las anota en la hoja "Club IKIGAI". Nunca publica ni lee nada más.
+ *       Recibe las inscripciones a la Comunidad IKIGAI desde mercadito.ikigaiwoman.cl/ikigai
+ *       y las anota en la hoja "Comunidad IKIGAI". Nunca publica ni lee nada más.
  *
  * Lo que se publica es la foto, no la planilla en vivo: se puede editar con
  * calma y nada cambia en el sitio hasta apretar "Publicar cambios".
@@ -33,7 +33,7 @@ var CONFIG = {
   HOJA_FOTO: '_publicado',
   HOJA_REGISTRO: 'Registro',
   HOJA_INSTRUCCIONES: 'Instrucciones',
-  HOJA_CLUB: 'Club IKIGAI',
+  HOJA_CLUB: 'Comunidad IKIGAI',
   ALFABETO: 'abcdefghjkmnpqrstuvwxyz23456789',
   LARGO_CODIGO: 6,
   MAX_LOGO_BYTES: 8 * 1024 * 1024,
@@ -542,10 +542,10 @@ function logoDe_(foto, codigo) {
 }
 
 // =========================================================================
-// Club IKIGAI: inscripciones desde el sitio
+// Comunidad IKIGAI: inscripciones desde el sitio
 // =========================================================================
 
-// Columnas de la hoja "Club IKIGAI". El script las lee por posición: no las
+// Columnas de la hoja "Comunidad IKIGAI". El script las lee por posición: no las
 // reordenes. "Baja" la llena IKIGAI a mano (con la fecha) cuando alguien pide
 // no recibir más correos.
 var COLUMNAS_CLUB = ['Fecha', 'Correo', 'Nombre', 'Origen', 'Consentimiento', 'Baja'];
@@ -648,7 +648,7 @@ function hojaClub_() {
   return libro.getSheetByName(CONFIG.HOJA_CLUB) || configurarClub_(libro);
 }
 
-/** Crea o arregla la hoja "Club IKIGAI". Se puede correr más de una vez. */
+/** Crea o arregla la hoja "Comunidad IKIGAI". Se puede correr más de una vez. */
 function configurarClub_(libro) {
   var hoja = libro.getSheetByName(CONFIG.HOJA_CLUB) || libro.insertSheet(CONFIG.HOJA_CLUB);
   if (hoja.getLastRow() === 0) hoja.getRange(1, 1, 1, COLUMNAS_CLUB.length).setValues([COLUMNAS_CLUB]);
@@ -668,10 +668,10 @@ function configurarClub_(libro) {
   hoja.getRange(1, 5).setNote('El texto exacto que aceptó la persona al inscribirse.');
   hoja.getRange(1, 6).setNote('Si alguien pide no recibir más correos, escribe aquí la fecha. No borres la fila: así no se vuelve a inscribir sin querer en una importación.');
   var protegida = hoja.getProtections(SpreadsheetApp.ProtectionType.SHEET).some(function (p) {
-    return /^Club IKIGAI/.test(p.getDescription());
+    return /^Comunidad IKIGAI/.test(p.getDescription());
   });
   if (!protegida) {
-    hoja.protect().setDescription('Club IKIGAI: la llena el sitio. Edita solo la columna Baja.').setWarningOnly(true);
+    hoja.protect().setDescription('Comunidad IKIGAI: la llena el sitio. Edita solo la columna Baja.').setWarningOnly(true);
   }
   return hoja;
 }
@@ -1217,7 +1217,7 @@ function configurarInstrucciones_(libro) {
     ['• Si el emprendimiento ya está en la hoja (mismo Instagram o mismo nombre), se actualiza su fila sin tocar el Estado ni el Código. Si no, se agrega en Borrador.'],
     ['• Revisa las filas marcadas en amarillo antes de publicar: lo que escribe la emprendedora pasa tal cual.'],
     [''],
-    ['Club IKIGAI (correos para descuentos y sorteos)'],
+    ['Comunidad IKIGAI (correos para descuentos y sorteos)'],
     ['• Quienes se inscriben en ' + CONFIG.SITIO + '/ikigai quedan en la hoja "' + CONFIG.HOJA_CLUB + '": fecha, correo, nombre, de dónde vino y el texto que aceptó.'],
     ['• Para exportarlos: abre esa hoja y usa Archivo → Descargar → Valores separados por comas (.csv). Antes, quita las filas con fecha en "Baja".'],
     ['• Si alguien pide no recibir más correos, escribe la fecha en su columna "Baja" (no borres la fila) y sácala de tu lista de envío.'],

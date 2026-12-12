@@ -42,7 +42,7 @@ export function crearServidor() {
 }
 
 /**
- * Imita el Apps Script para probar la inscripción al Club IKIGAI sin tocar la
+ * Imita el Apps Script para probar la inscripción a la Comunidad IKIGAI sin tocar la
  * planilla real. Como Google: el POST a /exec responde una redirección 302 a
  * otra URL (/echo), que entrega el JSON, y las dos llevan
  * Access-Control-Allow-Origin: *. Corre en otro puerto, así que es otro

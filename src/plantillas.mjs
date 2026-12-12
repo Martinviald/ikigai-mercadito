@@ -82,7 +82,7 @@ function pie({ conVolver = true, conClub = true } = {}) {
     <i class="logo-ikigai" aria-hidden="true"></i>
     <p>Forma parte del <strong>${e(SITIO.nombre)}</strong>, una iniciativa de la comunidad
     <a href="${SITIO.webComunidad}">${e(SITIO.comunidad)}</a>.</p>
-    ${conClub ? `<a class="pie-club" href="/ikigai">${ICONOS.correo}<span>Únete al Club IKIGAI: descuentos y sorteos</span></a>` : ''}
+    ${conClub ? `<a class="pie-club" href="/ikigai">${ICONOS.correo}<span>Únete a la Comunidad IKIGAI: descuentos y sorteos</span></a>` : ''}
   </div>
 </footer>`;
 }
@@ -157,7 +157,7 @@ function recortar(texto, max) {
 
 /**
  * Ficha de un emprendimiento. La de IKIGAI (/ikigai) usa la misma plantilla y
- * agrega su tarjeta del club en `extra`, entre el contacto y la transferencia.
+ * agrega su tarjeta de la comunidad en `extra`, entre el contacto y la transferencia.
  */
 export function paginaFicha(f, ctx, { extra = '', scripts = [], og, conClub = true } = {}) {
   const url = `${ctx.sitio}${f.ruta || `/e/${f.codigo}`}`;
@@ -193,7 +193,7 @@ ${pie({ conClub })}
   });
 }
 
-// ---------------------------------------------------------------- IKIGAI y su club
+// ---------------------------------------------------------------- IKIGAI y su comunidad
 
 /** Texto exacto que acepta quien se inscribe. Se guarda tal cual en la planilla. */
 export const CONSENTIMIENTO_CLUB =
@@ -202,7 +202,7 @@ export const CONSENTIMIENTO_CLUB =
 function tarjetaClub(ctx) {
   const cab = `<header class="club-cab">
       <span class="club-ico">${ICONOS.correo}</span>
-      <h2 id="club-titulo">Únete al Club IKIGAI</h2>
+      <h2 id="club-titulo">Únete a la Comunidad IKIGAI</h2>
       <p>Recibe descuentos de las emprendedoras, novedades de la comunidad y participa en los concursos y sorteos del ${e(SITIO.nombre)}.</p>
     </header>`;
   if (!ctx.endpoint) {
@@ -237,7 +237,7 @@ function tarjetaClub(ctx) {
         <label for="club-acepto">${e(CONSENTIMIENTO_CLUB)}</label>
       </div>
       <p class="campo-error" id="club-acepto-error" hidden></p>
-      <button type="submit" class="copiar club-enviar"><span class="club-enviar-txt">Unirme al club</span></button>
+      <button type="submit" class="copiar club-enviar"><span class="club-enviar-txt">Unirme a la comunidad</span></button>
       <div class="club-error" role="alert" hidden>
         <p>No pudimos guardar tu correo. Revisa tu conexión y vuelve a intentarlo.</p>
         <button type="button" class="boton sec club-reintentar">Volver a intentar</button>
@@ -247,7 +247,7 @@ function tarjetaClub(ctx) {
     </form>
     <div class="club-listo" tabindex="-1" hidden>
       <span class="club-listo-ico">${ICONOS.listo}</span>
-      <p class="club-listo-titulo">¡Listo! Ya estás en el Club IKIGAI</p>
+      <p class="club-listo-titulo">¡Listo! Ya eres parte de la Comunidad IKIGAI</p>
       <p class="club-listo-txt">Te escribiremos con descuentos, novedades y sorteos del ${e(SITIO.nombre)}.</p>
     </div>
   </section>`;
@@ -283,7 +283,7 @@ export function paginaIndice(fichas, ctx) {
   const destacado = `<a class="destacado" href="/ikigai">
     <span class="destacado-marca"><i class="marca" aria-hidden="true"></i></span>
     <span class="destacado-txt">
-      <span class="u">Club IKIGAI</span>
+      <span class="u">Comunidad IKIGAI</span>
       <span class="destacado-titulo">Descuentos, novedades y sorteos del mercadito</span>
       <span class="destacado-sub">Conoce IKIGAI y únete con tu correo</span>
     </span>
@@ -378,7 +378,7 @@ export function pagina404(ctx) {
 function tarjetaQR(f, svgQR, ctx) {
   const corta = `${ctx.sitio.replace(/^https?:\/\//, '')}${f.ruta}`;
   const llamado = f.esIkigai
-    ? 'Escanea y únete al Club IKIGAI:<br>descuentos, novedades y sorteos'
+    ? 'Escanea y únete a la Comunidad IKIGAI:<br>descuentos, novedades y sorteos'
     : 'Escanea para ver mis datos<br>de transferencia y contacto';
   return `<article class="qr-tarjeta" style="--a-claro:${f.acentos.claro};--a-oscuro:${f.acentos.claro}">
     <header class="qr-cab"><i class="marca" aria-hidden="true"></i><span class="u">${e(SITIO.nombre)}</span></header>

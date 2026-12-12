@@ -130,10 +130,10 @@ async function main() {
   await cp(path.join(RAIZ, 'estaticos'), path.join(DIST, 'assets'), { recursive: true });
   await writeFile(path.join(DIST, 'assets/img/og-mercadito.png'), await imagenOG());
 
-  // La misma URL del Apps Script recibe las inscripciones al Club IKIGAI
+  // La misma URL del Apps Script recibe las inscripciones a la Comunidad IKIGAI
   // (doPost). Queda escrita en /ikigai, así que es pública: ver el README.
   const ctx = { sitio: SITIO, versionAssets: await hashCarpeta(path.join(RAIZ, 'estaticos')), endpoint: ENDPOINT };
-  if (!ENDPOINT) advertir('Sin MERCADITO_ENDPOINT, la tarjeta del Club IKIGAI se muestra como "Muy pronto".');
+  if (!ENDPOINT) advertir('Sin MERCADITO_ENDPOINT, la tarjeta de la Comunidad IKIGAI se muestra como "Muy pronto".');
 
   const ikigai = await cargarIkigai(path.join(RAIZ, 'datos/ikigai.json'));
   await enLotes([ikigai, ...fichas], 4, (f) => procesarLogo(f, { endpoint: ENDPOINT, raiz: RAIZ, dist: DIST, advertir }));

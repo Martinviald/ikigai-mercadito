@@ -47,20 +47,20 @@ Planilla de Google ──"IKIGAI → Publicar cambios"──▶ guarda una foto 
   formulario** pasa las respuestas nuevas a la hoja: actualiza la fila si
   coincide el Instagram o el nombre, o agrega una en Borrador. Nada se publica
   hasta "Publicar cambios".
-- **Página de IKIGAI y Club IKIGAI** en <https://mercadito.ikigaiwoman.cl/ikigai>
+- **Página de IKIGAI y Comunidad IKIGAI** en <https://mercadito.ikigaiwoman.cl/ikigai>
   (destacada en el índice y enlazada desde el pie de cada página). Es una ficha
   como las demás, con su propio QR fijo (`/qr/ikigai`), pero sus datos vienen de
   `datos/ikigai.json` (versionado, se publica con un push) y no de la planilla.
   Suma una tarjeta para inscribirse con el correo: el formulario hace `POST` al
   mismo Apps Script (`doPost`, `accion: "suscribir"`), que anota cada correo una
-  sola vez en la hoja **Club IKIGAI** de la planilla.
+  sola vez en la hoja **Comunidad IKIGAI** de la planilla.
 
 ### La URL del Apps Script queda pública
 
 Para recibir inscripciones, el build escribe la URL de `MERCADITO_ENDPOINT` en
 `/ikigai.html`, así que deja de ser secreta. Es aceptable: `doGet` solo entrega
 lo que ya está publicado en el sitio, y `doPost` solo agrega correos a la hoja
-del club (valida el correo, recorta los largos, ignora duplicados y tiene una
+de la comunidad (valida el correo, recorta los largos, ignora duplicados y tiene una
 trampa para robots). Nada permite leer la planilla ni los correos inscritos.
 Si algún día llega spam, se puede cambiar la URL con una implementación nueva
 y actualizar el secreto.
@@ -72,7 +72,7 @@ desde otro dominio. Si un navegador no la deja leer, `estaticos/club.js`
 reenvía a ciegas (`no-cors`) y muestra "¡Listo!": el script ignora el correo
 repetido, así que reenviar no duplica nada.
 
-Sin `MERCADITO_ENDPOINT` (por ejemplo, `npm run ver`), la tarjeta del club se
+Sin `MERCADITO_ENDPOINT` (por ejemplo, `npm run ver`), la tarjeta de la comunidad se
 muestra como "Muy pronto". Para probarla en local, `test/sitio.test.mjs` levanta
 un Apps Script falso (`crearEndpointPrueba` en `src/servir.mjs`) en otro puerto.
 

@@ -63,17 +63,17 @@ vuelves a poner en *Publicado*, reaparece con el mismo QR.
 Es mejor no borrar la fila: si la borras, su QR también muestra "no disponible",
 pero se pierde el registro de su código.
 
-## Club IKIGAI: correos para descuentos y sorteos
+## Comunidad IKIGAI: correos para descuentos y sorteos
 
 En <https://mercadito.ikigaiwoman.cl/ikigai> está la página de IKIGAI, con una
 tarjeta para que las visitas dejen su correo y reciban descuentos, novedades y
 concursos. Su QR está en <https://mercadito.ikigaiwoman.cl/qr/ikigai> y no
 cambia nunca.
 
-- **Dónde quedan:** en la hoja **Club IKIGAI** de la planilla. Cada fila tiene
+- **Dónde quedan:** en la hoja **Comunidad IKIGAI** de la planilla. Cada fila tiene
   la fecha, el correo, el nombre (si lo dejó), de dónde vino y el texto exacto
   que aceptó. Un mismo correo se anota una sola vez.
-- **Para exportarlos:** abre la hoja **Club IKIGAI** y usa
+- **Para exportarlos:** abre la hoja **Comunidad IKIGAI** y usa
   **Archivo → Descargar → Valores separados por comas (.csv)**. Ese archivo se
   puede importar en Gmail, Mailchimp o Brevo. Antes, quita las filas que tengan
   fecha en **Baja**.

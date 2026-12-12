@@ -114,7 +114,7 @@ test('configurar() en una planilla vacía crea las hojas, las cabeceras y dos ej
   ctx.configurar();
 
   const nombres = estado.libro.getSheets().map((h) => h.getName());
-  for (const n of ['Emprendimientos', 'Registro', 'Instrucciones', '_publicado', 'Club IKIGAI']) assert.ok(nombres.includes(n), 'falta la hoja ' + n);
+  for (const n of ['Emprendimientos', 'Registro', 'Instrucciones', '_publicado', 'Comunidad IKIGAI']) assert.ok(nombres.includes(n), 'falta la hoja ' + n);
   assert.equal(nombres[0], 'Emprendimientos', 'la hoja vacía inicial se reutiliza');
 
   assert.deepEqual(columnas(estado), plano(ctx.COLUMNAS.map((c) => c.titulo)));
@@ -701,7 +701,7 @@ test('traerRespuestas() sin formulario creado avisa y no toca nada', () => {
   assert.equal(ultimaAlerta(estado).titulo, 'Todavía no hay formulario');
 });
 
-// ------------------------------------------------------------ Club IKIGAI (doPost)
+// ------------------------------------------------------------ Comunidad IKIGAI (doPost)
 
 const CONSENTIMIENTO = 'Acepto recibir correos de IKIGAI con descuentos, novedades y concursos. Puedo darme de baja cuando quiera.';
 
@@ -716,23 +716,23 @@ function doPost(ctx, cuerpo, { crudo = false } = {}) {
 const suscripcion = (extra) => ({ accion: 'suscribir', correo: 'ana@ejemplo.cl', nombre: 'Ana', consentimiento: CONSENTIMIENTO, origen: 'sitio /ikigai', sitio_web: '', ...extra });
 
 function filasClub(estado) {
-  const h = hoja(estado, 'Club IKIGAI');
+  const h = hoja(estado, 'Comunidad IKIGAI');
   const n = h.getLastRow();
   return n < 2 ? [] : h.getRange(2, 1, n - 1, 6).getValues();
 }
 
-test('configurar() crea la hoja Club IKIGAI con cabecera, protección de aviso y una sola vez', () => {
+test('configurar() crea la hoja Comunidad IKIGAI con cabecera, protección de aviso y una sola vez', () => {
   const { ctx, estado } = nuevoEntorno();
   ctx.configurar();
   ctx.configurar();
-  const h = hoja(estado, 'Club IKIGAI');
+  const h = hoja(estado, 'Comunidad IKIGAI');
   assert.equal(h.getRange(1, 1, 1, 6).getValues()[0].join('|'), 'Fecha|Correo|Nombre|Origen|Consentimiento|Baja');
   assert.equal(h.getRange(1, 1).getBackgrounds()[0][0], '#546038');
   const protecciones = h.getProtections();
   assert.equal(protecciones.length, 1, 'no duplica la protección');
   assert.equal(protecciones[0].isWarningOnly(), true);
   const instrucciones = hoja(estado, 'Instrucciones').getRange(1, 1, 40, 1).getValues().map((f) => f[0]).join('\n');
-  assert.match(instrucciones, /Club IKIGAI/);
+  assert.match(instrucciones, /Comunidad IKIGAI/);
   assert.match(instrucciones, /Descargar/);
 });
 
@@ -782,7 +782,7 @@ test('doPost: quien se dio de baja y vuelve a inscribirse queda activa en la mis
   const { ctx, estado } = nuevoEntorno();
   ctx.configurar();
   doPost(ctx, suscripcion());
-  hoja(estado, 'Club IKIGAI').getRange(2, 6).setValue('12-12-2026');
+  hoja(estado, 'Comunidad IKIGAI').getRange(2, 6).setValue('12-12-2026');
   assert.deepEqual(doPost(ctx, suscripcion()), { ok: true, reactivada: true });
   const filas = filasClub(estado);
   assert.equal(filas.length, 1);
@@ -813,7 +813,7 @@ test('doPost: recorta los largos y no deja entrar fórmulas', () => {
   // Sheets guarda "'=..." como texto: el apóstrofo no se ve y no se evalúa.
   assert.equal(ctx.celdaSegura_('=1+1'), "'=1+1");
   assert.equal(ctx.celdaSegura_('ana@ejemplo.cl'), 'ana@ejemplo.cl');
-  assert.equal(hoja(estado, 'Club IKIGAI').celda(2, 3).fmt, '@', 'la columna está en texto plano');
+  assert.equal(hoja(estado, 'Comunidad IKIGAI').celda(2, 3).fmt, '@', 'la columna está en texto plano');
   assert.ok(String(nombre).startsWith('=HYPERLINK'), 'el texto se conserva tal cual, como texto');
   assert.ok(origen.length <= 60);
   assert.ok(consentimiento.length <= 400);
@@ -851,5 +851,5 @@ test('doGet sigue respondiendo igual después de agregar doPost', () => {
   doPost(ctx, suscripcion());
   const r = doGet(ctx);
   assert.deepEqual(Object.keys(r).sort(), ['emprendimientos', 'no_disponibles', 'publicado_en', 'version']);
-  assert.ok(!JSON.stringify(r).includes('ana@ejemplo.cl'), 'los correos del club nunca salen por doGet');
+  assert.ok(!JSON.stringify(r).includes('ana@ejemplo.cl'), 'los correos de la comunidad nunca salen por doGet');
 });
