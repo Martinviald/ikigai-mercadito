@@ -69,6 +69,7 @@ export class Hoja {
   }
   valor(f, c) { const x = this.celdas.get(f + ',' + c); return x ? x.v : ''; }
   getName() { return this.nombre; }
+  getFormUrl() { return this.formUrl || null; }
   setName(n) { this.nombre = n; return this; }
   getLastRow() {
     let m = 0;
@@ -220,6 +221,9 @@ export function cargarScript(rutaGs, opciones = {}) {
     correoUsuaria: 'emprendedoras@ikigai.test',
     sinPermisoCorreo: false,
     flushes: 0,
+    form: null,
+    formulariosCreados: 0,
+    respuestasForm: [],
     ...opciones,
   };
 
@@ -237,7 +241,7 @@ export function cargarScript(rutaGs, opciones = {}) {
       return { getSelectedButton: () => estado.respuestaPrompt.boton, getResponseText: () => estado.respuestaPrompt.texto };
     },
     createMenu() { const m = { addItem: () => m, addSeparator: () => m, addToUi: () => {} }; return m; },
-    showModalDialog() {},
+    showModalDialog(html, titulo) { estado.dialogos = (estado.dialogos || []).concat([{ html: html.html, titulo }]); },
   };
 
   const SpreadsheetApp = {
@@ -331,8 +335,78 @@ export function cargarScript(rutaGs, opciones = {}) {
     createHtmlOutput(html) { const o = { html, setWidth: () => o, setHeight: () => o }; return o; },
   };
 
+  // Forms: registra lo que el script arma y entrega las respuestas de
+  // estado.respuestasForm ([{ fecha, valores: { título: respuesta } }]).
+  function itemForm(tipo) {
+    const it = { tipo, titulo: '', requerida: false, opciones: [], otra: false, validacion: null };
+    const p = new Proxy(it, {
+      get(o, k) {
+        if (k in o && typeof o[k] !== 'function') return o[k];
+        if (k === 'setTitle') return (t) => { o.titulo = t; return p; };
+        if (k === 'setRequired') return (r) => { o.requerida = r; return p; };
+        if (k === 'setValidation') return (v) => { o.validacion = v; return p; };
+        if (k === 'setChoiceValues') return (v) => { o.opciones = v.slice(); return p; };
+        if (k === 'createChoice') return (valor, pagina) => ({ valor, pagina });
+        if (k === 'setChoices') return (v) => { o.opciones = v.map((c) => c.valor); o.saltos = v; return p; };
+        if (k === 'showOtherOption') return (b) => { o.otra = b; return p; };
+        return () => p;
+      },
+    });
+    return p;
+  }
+  function validacionForm() {
+    const v = {};
+    const b = {
+      requireTextMatchesPattern: (re) => { v.patron = re; return b; },
+      requireTextIsEmail: () => { v.correo = true; return b; },
+      requireTextLengthLessThanOrEqualTo: (n) => { v.max = n; return b; },
+      setHelpText: () => b,
+      build: () => v,
+    };
+    return b;
+  }
+  const FormApp = {
+    DestinationType: { SPREADSHEET: 'SPREADSHEET' },
+    PageNavigationType: { CONTINUE: 'CONTINUE', SUBMIT: 'SUBMIT' },
+    createTextValidation: validacionForm,
+    createParagraphTextValidation: validacionForm,
+    create(titulo) {
+      const f = { id: 'form-' + (estado.formulariosCreados + 1), titulo, items: [], ajustes: {} };
+      estado.formulariosCreados++;
+      const agregar = (tipo) => () => { const it = itemForm(tipo); f.items.push(it); return it; };
+      const form = new Proxy(f, {
+        get(o, k) {
+          if (k in o) return o[k];
+          if (k === 'getId') return () => o.id;
+          if (k === 'getPublishedUrl') return () => 'https://docs.google.com/forms/d/e/' + o.id + '/viewform';
+          if (k === 'shortenFormUrl') return () => 'https://forms.gle/' + o.id;
+          if (k === 'getEditUrl') return () => 'https://docs.google.com/forms/d/' + o.id + '/edit';
+          if (k === 'setDestination') return (_t, id) => {
+            o.destino = id;
+            const h = estado.libro.insertSheet('Respuestas de formulario 1');
+            h.formUrl = 'https://docs.google.com/forms/d/' + o.id + '/viewform';
+            return form;
+          };
+          if (k === 'getResponses') return () => estado.respuestasForm.map((r) => ({
+            getTimestamp: () => r.fecha,
+            getItemResponses: () => Object.entries(r.valores).map(([t, v]) => ({ getItem: () => ({ getTitle: () => t }), getResponse: () => v })),
+          }));
+          if (/^add.*Item$/.test(k)) return agregar(k.slice(3, -4));
+          if (/^set/.test(k)) return (v) => { o.ajustes[k] = v; return form; };
+          return undefined;
+        },
+      });
+      estado.form = form;
+      return form;
+    },
+    openById(id) {
+      if (!estado.form || estado.form.id !== id) throw new Error('No item with the given ID could be found.');
+      return estado.form;
+    },
+  };
+
   const ctx = vm.createContext({
-    SpreadsheetApp, PropertiesService, LockService, Session, Utilities, DriveApp, UrlFetchApp, ContentService, HtmlService,
+    SpreadsheetApp, FormApp, PropertiesService, LockService, Session, Utilities, DriveApp, UrlFetchApp, ContentService, HtmlService,
     console,
   });
   vm.runInContext(readFileSync(rutaGs, 'utf8'), ctx, { filename: 'Codigo.gs' });

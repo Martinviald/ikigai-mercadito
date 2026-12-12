@@ -538,3 +538,165 @@ test('onEdit marca la fila como pendiente, salvo en columnas automáticas', () =
   ctx.onEdit({ range: h.getRange(1, cols.nombre) });
   assert.equal(h.getRange(1, cols.revision).getValue(), 'Revisión');
 });
+
+// ------------------------------------------------------------ formulario
+
+/** Las preguntas del formulario creado, por título. */
+function preguntas(estado) {
+  return Object.fromEntries(estado.form.items.filter((i) => i.titulo).map((i) => [i.titulo, i]));
+}
+const RE = (p) => new RegExp(p.validacion.patron);
+
+test('crearFormulario(): arma el formulario una sola vez, con lo obligatorio y lo opcional', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  ctx.crearFormulario();
+  assert.equal(estado.formulariosCreados, 1);
+  assert.equal(estado.propiedades.FORM_ID, 'form-1');
+  assert.ok(estado.libro.getSheetByName('Respuestas del formulario'), 'las respuestas van a una hoja con nombre claro');
+  assert.match(estado.dialogos.at(-1).html, /forms\.gle\/form-1/);
+
+  const q = preguntas(estado);
+  const P = ctx.PREGUNTAS;
+  // Todo lo que acepta la hoja (salvo lo automático y lo interno) tiene su pregunta.
+  for (const c of ctx.COLUMNAS) {
+    if (c.auto || c.clave === 'estado' || c.clave === 'notas') continue;
+    assert.ok(q[P[c.clave]], 'falta la pregunta para ' + c.clave);
+  }
+  const obligatorias = Object.values(q).filter((i) => i.requerida).map((i) => i.titulo).sort();
+  assert.deepEqual(obligatorias, [
+    P.autorizacion, P.banco, P.mision, P.nombre, P.numero_cuenta, P.quiere_transferencia, P.rut, P.tipo_cuenta, P.titular, P.whatsapp,
+  ].sort());
+  // Los datos de la cuenta son obligatorios solo si dice que sí: "No" salta a la última página.
+  const salto = q[P.quiere_transferencia].saltos;
+  assert.deepEqual(plano(salto.map((s) => s.valor)), ['Sí', 'No']);
+  assert.notEqual(salto[0].pagina, salto[1].pagina);
+  assert.equal(q[P.banco].otra, true, 'se puede escribir un banco que no está en la lista');
+  assert.deepEqual(plano(q[P.tipo_cuenta].opciones), plano(ctx.TIPOS_CUENTA));
+
+  // La segunda vez solo muestra el enlace.
+  ctx.crearFormulario();
+  assert.equal(estado.formulariosCreados, 1);
+  assert.equal(estado.dialogos.length, 2);
+});
+
+test('las validaciones del formulario dejan pasar lo que el sitio acepta y frenan lo que rechaza', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  ctx.crearFormulario();
+  const q = preguntas(estado);
+  const P = ctx.PREGUNTAS;
+
+  const wa = RE(q[P.whatsapp]);
+  for (const ok of ['+56 9 1234 5678', '912345678', '+56912345678', '56 9 8765-4321', ' 9 1234 5678 ']) {
+    assert.ok(wa.test(ok), 'WhatsApp debería pasar: ' + ok);
+    assert.ok(whatsapp(ok), 'y el sitio lo acepta: ' + ok);
+  }
+  for (const malo of ['99197944', '+56 2 2345 6789', '12345678901', 'hola']) assert.ok(!wa.test(malo), 'WhatsApp debería frenar: ' + malo);
+
+  const ig = RE(q[P.instagram]);
+  for (const ok of ['@da_luz_velas', 'fl.bijoux', 'https://www.instagram.com/enebra.cl/']) {
+    assert.ok(ig.test(ok), 'Instagram debería pasar: ' + ok);
+    assert.ok(instagram(ok), 'y el sitio lo acepta: ' + ok);
+  }
+  assert.ok(!ig.test('aia camila y humo sagrado'));
+
+  const rut = RE(q[P.rut]);
+  for (const ok of ['12.345.678-5', '12345678-5', '16543210k', '9.876.543-3']) assert.ok(rut.test(ok), 'RUT debería pasar: ' + ok);
+  assert.ok(!rut.test('12.345.678'));
+
+  const color = RE(q[P.color]);
+  assert.ok(color.test('#C4704F') && color.test('c4704f') && color.test('#abc'));
+  assert.ok(!color.test('verde'));
+
+  const cuenta = RE(q[P.numero_cuenta]);
+  for (const ok of ['00-123-45678-09', '17890123']) {
+    assert.ok(cuenta.test(ok));
+    assert.ok(numeroCuenta(ok));
+  }
+  assert.equal(q[P.correo_transferencia].validacion.correo, true);
+});
+
+test('traerRespuestas(): actualiza la fila existente sin tocar Estado ni Código, y agrega las nuevas en Borrador', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  borrarFila(estado, 2);
+  borrarFila(estado, 3);
+  escribir(ctx, estado, 2, LUNA);
+  escribir(ctx, estado, 3, { estado: 'Publicado', nombre: 'Talismanes', whatsapp: '+56 9 8360 0323', instagram: 'paolayancovic', notas: 'Stand HALL (1)' });
+  fijarAzar(ctx, ['k7m2qx', 'p4w9za', 'n3c8tv']);
+  ctx.publicar();
+  const antes = leerFila(ctx, estado, 3);
+  assert.equal(antes.codigo, 'p4w9za');
+  assert.ok(antes._link_tarjeta, 'la tarjeta publicada tiene su enlace');
+
+  ctx.crearFormulario();
+  const P = ctx.PREGUNTAS;
+  estado.respuestasForm.push(
+    { fecha: new Date('2026-12-13T10:00:00Z'), valores: {
+      [P.persona]: 'Paola Yankovic', [P.nombre]: 'Talismanes ', [P.rubro]: 'Talismanes y amuletos',
+      [P.mision]: 'Talismanes hechos a mano.', [P.whatsapp]: '+56 9 8360 0323', [P.instagram]: '@PaolaYancovic',
+      [P.quiere_transferencia]: 'Sí', [P.titular]: 'Paola Yankovic', [P.rut]: '12.345.678-5', [P.banco]: 'Banco de Chile',
+      [P.tipo_cuenta]: 'Cuenta vista', [P.numero_cuenta]: '0012345678', [P.correo_transferencia]: '',
+      [P.autorizacion]: ['Autorizo…'],
+    } },
+    { fecha: new Date('2026-12-13T11:00:00Z'), valores: {
+      [P.nombre]: 'Nativo Açaí', [P.mision]: 'Açaí natural.', [P.whatsapp]: '912345678', [P.logo]: ['IDlogoSubido123'],
+      [P.quiere_transferencia]: 'No', [P.autorizacion]: ['Autorizo…'],
+    } },
+    // Luna responde que no quiere transferencias: no se le borran las que ya tenía.
+    { fecha: new Date('2026-12-13T12:00:00Z'), valores: {
+      [P.nombre]: 'luna ceramica', [P.mision]: 'Misión nueva de Luna.', [P.whatsapp]: '+56 9 8765 4321',
+      [P.quiere_transferencia]: 'No', [P.autorizacion]: ['Autorizo…'],
+    } },
+  );
+  ctx.traerRespuestas();
+  assert.equal(ultimaAlerta(estado).titulo, 'Respuestas traídas');
+  assert.match(ultimaAlerta(estado).mensaje, /1 emprendimiento\(s\) nuevo/);
+  assert.match(ultimaAlerta(estado).mensaje, /2 actualizado/);
+
+  const t = leerFila(ctx, estado, 3);
+  assert.equal(t.estado, 'Publicado', 'el estado no cambia');
+  assert.equal(t.codigo, 'p4w9za', 'el código no cambia');
+  assert.equal(t._link_tarjeta, antes._link_tarjeta, 'no se pisa el enlace de la tarjeta');
+  assert.equal(t.nombre, 'Talismanes');
+  assert.equal(t.rubro, 'Talismanes y amuletos');
+  assert.equal(t.numero_cuenta, '0012345678', 'la cuenta conserva sus ceros');
+  assert.equal(t.tipo_cuenta, 'Cuenta vista');
+  assert.match(t.notas, /^Stand HALL \(1\) · Formulario .*Paola Yankovic/);
+  assert.match(t.revision, /Datos nuevos del formulario/);
+
+  const l = leerFila(ctx, estado, 2);
+  assert.equal(l.mision, 'Misión nueva de Luna.');
+  assert.equal(l.titular, LUNA.titular, 'decir "No" no borra los datos de transferencia');
+
+  const n = leerFila(ctx, estado, 4);
+  assert.equal(n.estado, 'Borrador');
+  assert.equal(n.nombre, 'Nativo Açaí');
+  assert.equal(n.whatsapp, '912345678');
+  assert.equal(n.logo, 'https://drive.google.com/file/d/IDlogoSubido123/view', 'un logo subido como archivo llega como enlace de Drive');
+  assert.match(n.notas, /Llegó por el formulario/);
+
+  // Lo ya traído no se vuelve a traer.
+  ctx.traerRespuestas();
+  assert.equal(ultimaAlerta(estado).titulo, 'No hay respuestas nuevas');
+
+  // Una respuesta editada después (nueva fecha) vuelve a pasar.
+  estado.respuestasForm[1].fecha = new Date('2026-12-14T09:00:00Z');
+  estado.respuestasForm[1].valores[P.mision] = 'Açaí 100% natural.';
+  ctx.traerRespuestas();
+  assert.equal(leerFila(ctx, estado, 4).mision, 'Açaí 100% natural.');
+  assert.equal(hoja(estado).getLastRow(), 4, 'no duplica la fila');
+
+  // Lo que llega por el formulario se puede publicar tal cual (Talismanes ya trae transferencia).
+  escribir(ctx, estado, 4, { estado: 'Publicado', logo: '' });
+  ctx.publicar();
+  assert.equal(ultimaAlerta(estado).titulo, 'Publicado', JSON.stringify(ultimaAlerta(estado)));
+});
+
+test('traerRespuestas() sin formulario creado avisa y no toca nada', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  ctx.traerRespuestas();
+  assert.equal(ultimaAlerta(estado).titulo, 'Todavía no hay formulario');
+});

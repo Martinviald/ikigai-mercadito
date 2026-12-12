@@ -42,6 +42,11 @@ Planilla de Google ──"IKIGAI → Publicar cambios"──▶ guarda una foto 
 - Sin el secreto `MERCADITO_ENDPOINT`, GitHub nunca construye: no se puede
   publicar un sitio vacío por accidente.
 - Las fichas llevan `noindex`: los datos bancarios no aparecen en Google.
+- **Formulario para emprendedoras.** El Apps Script crea un Google Form
+  (IKIGAI → Formulario para emprendedoras) y **IKIGAI → Traer respuestas del
+  formulario** pasa las respuestas nuevas a la hoja: actualiza la fila si
+  coincide el Instagram o el nombre, o agrega una en Borrador. Nada se publica
+  hasta "Publicar cambios".
 
 ## Por qué GitHub Pages y no Netlify
 
@@ -97,6 +102,10 @@ Edita `apps-script/Codigo.gs` y corre `bash herramientas/conectar-planilla.sh`.
 Sube el código y actualiza la **misma** implementación web, así la URL no cambia.
 Si cambias una regla de validación, cámbiala también en `src/datos.mjs` y
 `src/utiles.mjs`: `test/apps-script.test.mjs` comprueba que coincidan.
+
+Si agregas un permiso en `apps-script/appsscript.json` (como el de Forms), la
+dueña de la planilla tiene que aceptarlo desde el menú IKIGAI antes de
+actualizar la implementación web.
 
 ## Puesta en marcha (una sola vez)
 

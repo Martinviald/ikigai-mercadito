@@ -10,6 +10,9 @@
  *       Asigna un código fijo a cada emprendimiento nuevo (es lo que lleva el
  *       QR y no cambia nunca), revisa los datos y, si está todo bien, guarda
  *       una "foto" de lo publicado y avisa a GitHub para que regenere el sitio.
+ *   Menú IKIGAI → Formulario para emprendedoras / Traer respuestas
+ *       Crea un Google Form para que cada emprendedora llene sus datos y pasa
+ *       las respuestas a la hoja como borrador (o actualiza su fila).
  *   doGet()
  *       Entrega esa foto como JSON. El build del sitio la lee de acá.
  *       Solo entrega lo publicado: las notas internas y los borradores nunca
@@ -81,6 +84,9 @@ function onOpen() {
     .addItem('Revisar sin publicar', 'revisar')
     .addSeparator()
     .addItem('Abrir el sitio', 'abrirSitio')
+    .addSeparator()
+    .addItem('Formulario para emprendedoras', 'crearFormulario')
+    .addItem('Traer respuestas del formulario', 'traerRespuestas')
     .addSeparator()
     .addItem('Configurar planilla', 'configurar')
     .addItem('Conectar publicación inmediata (GitHub)', 'conectarGithub')
@@ -602,6 +608,308 @@ function registrar_(publicados, noDisponibles, nota) {
 }
 
 // =========================================================================
+// Formulario para emprendedoras
+// =========================================================================
+
+// clave → título de la pregunta. Los títulos son lo que une el formulario con
+// las columnas: si cambias el texto de una pregunta en el editor de Forms,
+// cámbialo también aquí.
+var PREGUNTAS = {
+  persona: 'Tu nombre',
+  nombre: 'Nombre del emprendimiento',
+  rubro: 'Rubro',
+  mision: 'Misión',
+  logo: 'Logo',
+  color: 'Color de marca',
+  whatsapp: 'WhatsApp',
+  instagram: 'Instagram',
+  web: 'Sitio web',
+  quiere_transferencia: '¿Quieres que tu ficha muestre datos para recibir transferencias?',
+  titular: 'Titular de la cuenta',
+  rut: 'RUT del titular',
+  banco: 'Banco',
+  tipo_cuenta: 'Tipo de cuenta',
+  numero_cuenta: 'Número de cuenta',
+  correo_transferencia: 'Correo para transferencias',
+  autorizacion: 'Autorización',
+};
+var CAMPOS_FORMULARIO = ['nombre', 'rubro', 'mision', 'logo', 'color', 'whatsapp', 'instagram', 'web'];
+var CAMPOS_TRANSFERENCIA = ['titular', 'rut', 'banco', 'tipo_cuenta', 'numero_cuenta', 'correo_transferencia'];
+var HOJA_RESPUESTAS = 'Respuestas del formulario';
+
+/** Crea el formulario la primera vez; después solo muestra sus enlaces. */
+function crearFormulario() {
+  var props = PropertiesService.getScriptProperties();
+  var form = formulario_();
+  if (!form) {
+    form = construirFormulario_();
+    props.setProperty('FORM_ID', form.getId());
+    props.deleteProperty('FORM_ULTIMA');
+    try {
+      form.setDestination(FormApp.DestinationType.SPREADSHEET, libro_().getId());
+      SpreadsheetApp.flush();
+      // Solo la hoja de este formulario: puede quedar otra de un formulario anterior.
+      libro_().getSheets().forEach(function (h) {
+        var url = h.getFormUrl();
+        if (url && url.indexOf(form.getId()) !== -1 && !libro_().getSheetByName(HOJA_RESPUESTAS)) h.setName(HOJA_RESPUESTAS);
+      });
+    } catch (err) {
+      // Las respuestas igual quedan en el formulario: traerRespuestas las lee de ahí.
+    }
+  }
+  mostrarFormulario_(form);
+}
+
+function formulario_() {
+  var id = PropertiesService.getScriptProperties().getProperty('FORM_ID');
+  if (!id) return null;
+  try {
+    return FormApp.openById(id);
+  } catch (err) {
+    return null;
+  }
+}
+
+function construirFormulario_() {
+  var form = FormApp.create('Mercadito IKIGAI · Tu ficha');
+  form
+    .setDescription(
+      'Con estos datos armamos la ficha de tu emprendimiento en ' + CONFIG.SITIO.replace('https://', '') +
+      ', la que abre tu QR en el Mercadito IKIGAI.\n\n' +
+      'Las preguntas con * son obligatorias; el resto puedes dejarlo vacío. Si ya enviaste el formulario y quieres cambiar algo, ' +
+      'vuelve a llenarlo con el mismo nombre de emprendimiento: se actualiza tu ficha.'
+    )
+    .setConfirmationMessage('¡Gracias! Revisaremos tus datos y tu ficha aparecerá en ' + CONFIG.SITIO.replace('https://', '') + '.')
+    .setAllowResponseEdits(true)
+    .setProgressBar(true)
+    .setCollectEmail(false);
+
+  var patron = function (re, ayuda) {
+    return FormApp.createTextValidation().requireTextMatchesPattern(re).setHelpText(ayuda).build();
+  };
+  var texto = function (clave, requerida, ayuda, validacion) {
+    var it = form.addTextItem().setTitle(PREGUNTAS[clave]).setRequired(requerida);
+    if (ayuda) it.setHelpText(ayuda);
+    if (validacion) it.setValidation(validacion);
+    return it;
+  };
+
+  // Página 1: el emprendimiento
+  form.addSectionHeaderItem().setTitle('Tu emprendimiento');
+  texto('persona', false, 'Para saber con quién hablamos. No se publica.');
+  texto('nombre', true, 'Tal como quieres que aparezca en tu ficha.');
+  texto('rubro', false, 'Una frase corta. Ej: "Cerámica hecha a mano", "Cosmética natural".');
+  form.addParagraphTextItem().setTitle(PREGUNTAS.mision).setRequired(true)
+    .setHelpText('Dos o tres líneas sobre qué haces y por qué. Se muestra bajo el nombre.')
+    .setValidation(FormApp.createParagraphTextValidation().requireTextLengthLessThanOrEqualTo(400)
+      .setHelpText('Máximo 400 caracteres: con dos o tres líneas basta.').build());
+  texto('logo', false,
+    'Pega el enlace a tu logo: un archivo de Google Drive compartido como "Cualquier persona con el enlace" o una imagen en la web. ' +
+    'Si no lo tienes a mano, déjalo vacío y mándalo por WhatsApp a la organización.');
+  texto('color', false, 'El color principal de tu marca, como código. Ej: #C4704F. Si no lo sabes, déjalo vacío y lo tomamos de tu logo.',
+    patron('^\\s*#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})\\s*$', 'Escribe un código de color como #C4704F, o deja la respuesta vacía.'));
+
+  // Página 2: contacto
+  form.addPageBreakItem().setTitle('Contacto').setHelpText('Lo que aparece en los botones de tu ficha.');
+  texto('whatsapp', true, 'Celular chileno con WhatsApp. Ej: +56 9 1234 5678.',
+    patron('^\\s*(\\+?\\s*56)?[\\s-]*9([\\s-]*[0-9]){8}\\s*$', 'Escribe un celular chileno: +56 9 1234 5678 o 9 1234 5678.'));
+  texto('instagram', false, 'Tu usuario (@tu_cuenta) o el enlace a tu perfil.',
+    patron('^\\s*(@?[A-Za-z0-9._]{1,30}|(https?://)?(www\\.)?instagram\\.com/\\S+)\\s*$', 'Escribe tu usuario de Instagram (@tu_cuenta) o el enlace a tu perfil.'));
+  texto('web', false, 'Ej: www.tumarca.cl');
+
+  // Página 3: ¿transferencias? (todo o nada: el sitio no muestra datos a medias)
+  var pagTransferencia = form.addPageBreakItem().setTitle('Pagos por transferencia');
+  var pregunta = form.addMultipleChoiceItem().setTitle(PREGUNTAS.quiere_transferencia).setRequired(true)
+    .setHelpText('Tu ficha tendrá un botón "Copiar datos" para que te paguen por transferencia en el momento.');
+
+  // Página 4: la cuenta
+  var pagCuenta = form.addPageBreakItem().setTitle('Datos de la cuenta')
+    .setHelpText('Revísalos bien: es lo que copia quien te paga.');
+  texto('titular', true, 'Nombre de quien es dueña de la cuenta.');
+  texto('rut', true, 'Ej: 12.345.678-5.',
+    patron('^\\s*[0-9]{1,2}\\.?[0-9]{3}\\.?[0-9]{3}\\s*-?\\s*[0-9kK]\\s*$', 'Escribe el RUT con su dígito verificador. Ej: 12.345.678-5.'));
+  form.addMultipleChoiceItem().setTitle(PREGUNTAS.banco).setRequired(true).setChoiceValues(BANCOS).showOtherOption(true);
+  form.addMultipleChoiceItem().setTitle(PREGUNTAS.tipo_cuenta).setRequired(true).setChoiceValues(TIPOS_CUENTA);
+  texto('numero_cuenta', true, 'Tal como te lo entrega el banco.',
+    patron('^\\s*[0-9][0-9\\s-]{2,24}\\s*$', 'Escribe solo números (puede llevar guiones).'));
+  form.addTextItem().setTitle(PREGUNTAS.correo_transferencia).setRequired(false)
+    .setHelpText('Opcional. El correo al que llega el aviso de la transferencia.')
+    .setValidation(FormApp.createTextValidation().requireTextIsEmail().setHelpText('Escribe un correo válido.').build());
+
+  // Página 5: autorización
+  var pagFinal = form.addPageBreakItem().setTitle('Último paso');
+  form.addCheckboxItem().setTitle(PREGUNTAS.autorizacion).setRequired(true)
+    .setChoiceValues(['Autorizo que estos datos se publiquen en la ficha de mi emprendimiento en ' + CONFIG.SITIO.replace('https://', '') + '.']);
+
+  pregunta.setChoices([
+    pregunta.createChoice('Sí', pagCuenta),
+    pregunta.createChoice('No', pagFinal),
+  ]);
+  pagTransferencia.setGoToPage(FormApp.PageNavigationType.CONTINUE);
+  // Los formularios nuevos pueden nacer sin publicar (sin aceptar respuestas).
+  if (typeof form.setPublished === 'function') {
+    try { form.setPublished(true); } catch (err) { /* versiones sin publicación aparte */ }
+  }
+  form.setAcceptingResponses(true);
+  return form;
+}
+
+function mostrarFormulario_(form) {
+  var publico = form.getPublishedUrl();
+  try { publico = form.shortenFormUrl(publico); } catch (err) { /* el enlace largo también sirve */ }
+  var a = function (url, texto) { return '<a href="' + url + '" target="_blank">' + texto + '</a>'; };
+  var html = HtmlService.createHtmlOutput(
+    '<div style="font-family:sans-serif;font-size:14px;line-height:1.5">' +
+    '<p><b>Enlace para enviar a las emprendedoras:</b><br>' +
+    '<input style="width:100%;padding:6px;font-size:14px" readonly value="' + publico + '" onclick="this.select()"></p>' +
+    '<p>' + a(publico, 'Ver el formulario') + ' · ' + a(form.getEditUrl(), 'Editarlo') + '</p>' +
+    '<p style="color:#5a6049">Las respuestas no aparecen solas en la hoja Emprendimientos: usa IKIGAI → Traer respuestas del formulario.</p>' +
+    '</div>'
+  ).setWidth(460).setHeight(220);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Formulario para emprendedoras');
+}
+
+/** "Talismanes ", "talismanes" y "Tálismanes" son el mismo emprendimiento. */
+function claveNombre_(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+}
+
+function claveInstagram_(s) {
+  var ig = s ? normInstagram_(s) : null;
+  return ig ? ig.toLowerCase() : '';
+}
+
+/** Respuesta de Forms → { persona, nombre, …, transferencia: bool }. */
+function leerRespuesta_(resp) {
+  var porTitulo = {};
+  resp.getItemResponses().forEach(function (ir) { porTitulo[ir.getItem().getTitle()] = ir.getResponse(); });
+  var valor = function (clave) {
+    var v = porTitulo[PREGUNTAS[clave]];
+    if (v === undefined || v === null) return '';
+    // Una pregunta de "Subir archivo" entrega una lista de IDs de Drive.
+    if (Array.isArray(v)) return clave === 'logo' && v.length ? 'https://drive.google.com/file/d/' + v[0] + '/view' : v.join(', ');
+    return String(v).trim();
+  };
+  var r = { persona: valor('persona'), fecha: resp.getTimestamp() };
+  CAMPOS_FORMULARIO.forEach(function (c) { r[c] = valor(c); });
+  r.transferencia = /^s[ií]/i.test(valor('quiere_transferencia'));
+  if (r.transferencia) CAMPOS_TRANSFERENCIA.forEach(function (c) { r[c] = valor(c); });
+  return r;
+}
+
+/**
+ * Pasa las respuestas nuevas a la hoja. Si el emprendimiento ya existe (mismo
+ * Instagram o mismo nombre) actualiza su fila sin tocar Estado ni Código; si
+ * no, agrega una fila en Borrador. Nada se publica hasta "Publicar cambios".
+ */
+function traerRespuestas() {
+  var ui = SpreadsheetApp.getUi();
+  var form = formulario_();
+  if (!form) {
+    ui.alert('Todavía no hay formulario', 'Créalo con IKIGAI → Formulario para emprendedoras.', ui.ButtonSet.OK);
+    return;
+  }
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(20000)) {
+    ui.alert('Alguien más está usando la planilla en este momento. Vuelve a intentarlo en un minuto.');
+    return;
+  }
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var desde = Number(props.getProperty('FORM_ULTIMA') || 0);
+    var respuestas = form.getResponses()
+      .filter(function (r) { return r.getTimestamp().getTime() > desde; })
+      .sort(function (a, b) { return a.getTimestamp().getTime() - b.getTimestamp().getTime(); });
+    if (!respuestas.length) {
+      ui.alert('No hay respuestas nuevas', 'Todas las respuestas del formulario ya están en la hoja.', ui.ButtonSet.OK);
+      return;
+    }
+
+    var hoja = hojaPrincipal_();
+    var cols = mapaColumnas(hoja);
+    var ncols = hoja.getLastColumn();
+    var nfilas = Math.max(hoja.getLastRow() - 1, 0);
+    var datos = nfilas ? hoja.getRange(2, 1, nfilas, ncols).getValues() : [];
+    var cambios = {}; // índice de fila en datos → { clave: true }
+    var nuevas = 0, actualizadas = 0, nombres = [];
+
+    respuestas.forEach(function (resp) {
+      var r = leerRespuesta_(resp);
+      if (!r.nombre) return;
+      var fecha = fechaCorta_(r.fecha);
+      var ig = claveInstagram_(r.instagram), nom = claveNombre_(r.nombre);
+      var i = -1;
+      if (ig) i = indiceDonde_(datos, function (f) { return claveInstagram_(f[cols.instagram - 1]) === ig; });
+      if (i === -1) i = indiceDonde_(datos, function (f) { return claveNombre_(f[cols.nombre - 1]) === nom; });
+
+      var fila, nota;
+      if (i === -1) {
+        fila = []; for (var k = 0; k < ncols; k++) fila.push('');
+        fila[cols.estado - 1] = ESTADOS.BORRADOR;
+        datos.push(fila);
+        i = datos.length - 1;
+        cambios[i] = { estado: true };
+        nota = 'Llegó por el formulario el ' + fecha + (r.persona ? ' · Contacto: ' + r.persona : '');
+        nuevas++;
+      } else {
+        fila = datos[i];
+        cambios[i] = cambios[i] || {};
+        nota = 'Formulario ' + fecha + ': actualizó sus datos' + (r.persona ? ' (' + r.persona + ')' : '');
+        actualizadas++;
+      }
+      CAMPOS_FORMULARIO.concat(r.transferencia ? CAMPOS_TRANSFERENCIA : []).forEach(function (c) {
+        if (r[c] && cols[c]) { fila[cols[c] - 1] = r[c]; cambios[i][c] = true; }
+      });
+      if (cols.notas) {
+        var previa = String(fila[cols.notas - 1] || '');
+        fila[cols.notas - 1] = previa ? previa + ' · ' + nota : nota;
+        cambios[i].notas = true;
+      }
+      if (cols.revision) {
+        fila[cols.revision - 1] = '✎ Datos nuevos del formulario (' + fecha + '): revísalos y publica';
+        cambios[i].revision = true;
+      }
+      nombres.push(r.nombre);
+    });
+
+    // Se escriben solo las celdas que cambiaron, en tramos de columnas
+    // seguidas: así no se pisan los enlaces de "Ficha en el sitio" y "Tarjeta QR".
+    Object.keys(cambios).forEach(function (idx) {
+      var filaHoja = Number(idx) + 2;
+      var colsCambiadas = Object.keys(cambios[idx]).map(function (c) { return cols[c]; }).sort(function (a, b) { return a - b; });
+      COLUMNAS.forEach(function (c) {
+        if (c.texto && cambios[idx][c.clave]) hoja.getRange(filaHoja, cols[c.clave]).setNumberFormat('@');
+      });
+      var inicio = 0;
+      for (var j = 1; j <= colsCambiadas.length; j++) {
+        if (j === colsCambiadas.length || colsCambiadas[j] !== colsCambiadas[j - 1] + 1) {
+          var c0 = colsCambiadas[inicio], ancho = colsCambiadas[j - 1] - c0 + 1;
+          hoja.getRange(filaHoja, c0, 1, ancho).setValues([datos[idx].slice(c0 - 1, c0 - 1 + ancho)]);
+          inicio = j;
+        }
+      }
+      if (cols.revision) hoja.getRange(filaHoja, cols.revision).setBackground(COLOR.pendiente);
+    });
+
+    props.setProperty('FORM_ULTIMA', String(respuestas[respuestas.length - 1].getTimestamp().getTime()));
+    ui.alert(
+      'Respuestas traídas',
+      nuevas + ' emprendimiento(s) nuevo(s), en Borrador.\n' + actualizadas + ' actualizado(s).\n\n' +
+        nombres.slice(0, 20).join('\n') + (nombres.length > 20 ? '\n…' : '') +
+        '\n\nEstán marcados en amarillo en "Revisión". Revísalos y usa IKIGAI → Publicar cambios.',
+      ui.ButtonSet.OK
+    );
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function indiceDonde_(lista, condicion) {
+  for (var i = 0; i < lista.length; i++) if (condicion(lista[i])) return i;
+  return -1;
+}
+
+// =========================================================================
 // Configuración inicial (se puede correr más de una vez sin romper nada)
 // =========================================================================
 
@@ -763,12 +1071,18 @@ function configurarInstrucciones_(libro) {
     ['• Si lo vuelves a poner en "Publicado", reaparece con el mismo QR.'],
     ['• Si borras la fila, su QR también muestra "no disponible". Es mejor usar "Dado de baja": así no se pierde el código.'],
     [''],
+    ['Formulario para emprendedoras'],
+    ['• IKIGAI → Formulario para emprendedoras: la primera vez lo crea; después muestra el enlace para enviarlo.'],
+    ['• Las respuestas no pasan solas a "Emprendimientos": usa IKIGAI → Traer respuestas del formulario.'],
+    ['• Si el emprendimiento ya está en la hoja (mismo Instagram o mismo nombre), se actualiza su fila sin tocar el Estado ni el Código. Si no, se agrega en Borrador.'],
+    ['• Revisa las filas marcadas en amarillo antes de publicar: lo que escribe la emprendedora pasa tal cual.'],
+    [''],
     ['Sitio: ' + CONFIG.SITIO],
   ];
   hoja.getRange(1, 1, t.length, 1).setValues(t).setWrap(true).setVerticalAlignment('top');
   hoja.setColumnWidth(1, 820);
   hoja.getRange('A1').setFontSize(16).setFontWeight('bold').setFontColor(COLOR.cabecera);
-  ['A3', 'A9', 'A15', 'A20'].forEach(function (a) { hoja.getRange(a).setFontWeight('bold').setFontSize(12).setFontColor(COLOR.cabecera); });
+  ['A3', 'A9', 'A15', 'A20', 'A25'].forEach(function (a) { hoja.getRange(a).setFontWeight('bold').setFontSize(12).setFontColor(COLOR.cabecera); });
   hoja.setHiddenGridlines(true);
 }
 

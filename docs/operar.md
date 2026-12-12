@@ -39,6 +39,21 @@ Para revisar sin publicar: **IKIGAI → Revisar sin publicar**.
 Edita la fila y usa **IKIGAI → Publicar cambios**. La fila queda marcada en
 amarillo (*Cambios sin publicar*) hasta que publiques.
 
+## Formulario para emprendedoras
+
+En vez de llenar la fila tú, puedes enviarle a cada emprendedora un formulario
+para que escriba sus datos.
+
+- **IKIGAI → Formulario para emprendedoras:** la primera vez lo crea; después
+  muestra el enlace para enviarlo.
+- Las respuestas no pasan solas a **Emprendimientos**: usa
+  **IKIGAI → Traer respuestas del formulario**.
+- Si el emprendimiento ya está en la hoja (mismo Instagram o mismo nombre), se
+  actualiza su fila sin tocar el Estado ni el Código. Si no, se agrega en
+  *Borrador*.
+- Revisa las filas marcadas en amarillo antes de publicar: lo que escribe la
+  emprendedora pasa tal cual.
+
 ## Sacar un emprendimiento
 
 Cambia su Estado a **Dado de baja** y publica. Quien escanee su QR verá
