@@ -20,6 +20,10 @@
  *   doPost()  (accion "suscribir")
  *       Recibe las inscripciones a la Comunidad IKIGAI desde mercadito.ikigaiwoman.cl/ikigai
  *       y las anota en la hoja "Comunidad IKIGAI". Nunca publica ni lee nada más.
+ *   doPost()  (accion "medir")
+ *       Recibe las métricas anónimas del sitio (visitas y botones usados) y las
+ *       anota en la hoja "Métricas". Menú IKIGAI → Actualizar resumen de
+ *       métricas arma la hoja "Resumen de métricas" para leerlas.
  *
  * Lo que se publica es la foto, no la planilla en vivo: se puede editar con
  * calma y nada cambia en el sitio hasta apretar "Publicar cambios".
@@ -34,6 +38,8 @@ var CONFIG = {
   HOJA_REGISTRO: 'Registro',
   HOJA_INSTRUCCIONES: 'Instrucciones',
   HOJA_CLUB: 'Comunidad IKIGAI',
+  HOJA_METRICAS: 'Métricas',
+  HOJA_RESUMEN: 'Resumen de métricas',
   ALFABETO: 'abcdefghjkmnpqrstuvwxyz23456789',
   LARGO_CODIGO: 6,
   MAX_LOGO_BYTES: 8 * 1024 * 1024,
@@ -91,6 +97,8 @@ function onOpen() {
     .addSeparator()
     .addItem('Formulario para emprendedoras', 'crearFormulario')
     .addItem('Traer respuestas del formulario', 'traerRespuestas')
+    .addSeparator()
+    .addItem('Actualizar resumen de métricas', 'actualizarResumenMetricas')
     .addSeparator()
     .addItem('Configurar planilla', 'configurar')
     .addItem('Conectar publicación inmediata (GitHub)', 'conectarGithub')
@@ -559,10 +567,13 @@ var MAX_CLUB = { correo: 254, nombre: 80, origen: 60, consentimiento: 400 };
  *   { ok: true }               inscrita
  *   { ok: true, ya: true }     ese correo ya estaba inscrito
  *   { ok: false, error: 'correo' | 'consentimiento' | 'accion' | 'ocupado' | 'interno' }
+ *
+ * Con accion "medir" responde lo que devuelve medir_ (más abajo).
  */
 function doPost(e) {
   try {
     var datos = datosPost_(e);
+    if (datos.accion === 'medir') return json_(medir_(datos));
     if (datos.accion !== 'suscribir') return json_({ ok: false, error: 'accion' });
     return json_(suscribir_(datos));
   } catch (err) {
@@ -674,6 +685,316 @@ function configurarClub_(libro) {
     hoja.protect().setDescription('Comunidad IKIGAI: la llena el sitio. Edita solo la columna Baja.').setWarningOnly(true);
   }
   return hoja;
+}
+
+// =========================================================================
+// Métricas anónimas del sitio (estaticos/medir.js)
+// =========================================================================
+
+// Columnas de la hoja "Métricas". El script las escribe por posición: no las
+// reordenes.
+var COLUMNAS_METRICAS = ['Fecha', 'Sesión', 'Evento', 'Página', 'Código', 'Emprendimiento', 'Detalle', 'Origen', 'Dispositivo'];
+var MAX_LOTE_METRICAS = 20;
+var MAX_METRICA = { sesion: 32, detalle: 20, nombre: 120 };
+
+// Lo único que se acepta. Así nadie puede escribir texto libre en la planilla
+// (ni un correo, ni una dirección) aunque la URL del script sea pública.
+var EVENTOS_METRICAS = {
+  vista: /^$/,
+  contacto: /^(whatsapp|instagram|web)$/,
+  copiar: /^(todo|rut|numero|correo)$/,
+  buscar: /^\d{1,4}$/,
+  ficha_desde_indice: /^$/,
+  comunidad: /^(tarjeta|inscripcion|ya_inscrita)$/,
+};
+var PAGINAS_METRICAS = ['indice', 'ficha', 'ikigai', 'no_disponible', '404'];
+var ORIGENES_METRICAS = ['directo', 'interno', 'instagram', 'whatsapp', 'google', 'otro'];
+var DISPOSITIVOS_METRICAS = ['movil', 'escritorio'];
+var SEGUNDOS_CACHE_NOMBRES = 300;
+
+/**
+ * Recibe un lote de hasta 20 eventos: { accion: 'medir', eventos: [...] }.
+ * Los eventos que no pasan la revisión se descartan uno a uno; el resto se
+ * anota en una sola escritura.
+ *
+ *   { ok: true, guardados: n, descartados: m }
+ *   { ok: false, error: 'eventos' }   sin eventos, no es una lista o son más de 20
+ *   { ok: false, error: 'evento' }    ninguno era válido
+ */
+function medir_(d) {
+  var lista = d && d.eventos;
+  if (!Array.isArray(lista) || !lista.length || lista.length > MAX_LOTE_METRICAS) return { ok: false, error: 'eventos' };
+  var filas = [];
+  var ahora = new Date();
+  var nombres = null;
+  for (var i = 0; i < lista.length; i++) {
+    var ev = limpiarEvento_(lista[i]);
+    if (!ev) continue;
+    if (ev.codigo && !nombres) nombres = nombresPublicados_();
+    filas.push([
+      ahora, ev.sesion, ev.evento, ev.pagina, ev.codigo,
+      ev.codigo ? celdaSegura_(textoClub_(nombres[ev.codigo] || '', MAX_METRICA.nombre)) : '',
+      ev.detalle, ev.origen, ev.dispositivo,
+    ]);
+  }
+  if (!filas.length) return { ok: false, error: 'evento' };
+  anotarMetricas_(filas);
+  return { ok: true, guardados: filas.length, descartados: lista.length - filas.length };
+}
+
+/** Un evento revisado y recortado, o null si algo no calza. */
+function limpiarEvento_(x) {
+  if (!x || typeof x !== 'object') return null;
+  var t = function (v, max) { return textoClub_(v, max).toLowerCase(); };
+  var ev = {
+    evento: t(x.evento, 30),
+    pagina: t(x.pagina, 20),
+    codigo: t(x.codigo, 10),
+    detalle: t(x.detalle, MAX_METRICA.detalle),
+    origen: t(x.origen, 20),
+    sesion: t(x.sesion, MAX_METRICA.sesion + 1),
+    dispositivo: t(x.dispositivo, 20),
+  };
+  if (!EVENTOS_METRICAS.hasOwnProperty(ev.evento) || !EVENTOS_METRICAS[ev.evento].test(ev.detalle)) return null;
+  if (PAGINAS_METRICAS.indexOf(ev.pagina) === -1) return null;
+  if (ev.codigo && ev.codigo !== 'ikigai' && !codigoValido_(ev.codigo)) return null;
+  if (!/^[a-z0-9]{8,32}$/.test(ev.sesion)) return null;
+  if (ev.evento === 'vista' ? ORIGENES_METRICAS.indexOf(ev.origen) === -1 : ev.origen) return null;
+  if (DISPOSITIVOS_METRICAS.indexOf(ev.dispositivo) === -1) ev.dispositivo = '';
+  return ev;
+}
+
+/**
+ * { código: nombre } de lo publicado. Se guarda unos minutos en CacheService:
+ * leer la foto en cada visita sería lo más lento de todo.
+ */
+function nombresPublicados_() {
+  var cache = null;
+  try {
+    cache = CacheService.getScriptCache();
+    var guardado = cache.get('nombres_metricas');
+    if (guardado) return JSON.parse(guardado);
+  } catch (err) {
+    // Sin caché se lee la foto, nada más.
+  }
+  var nombres = { ikigai: 'IKIGAI Women' };
+  try {
+    (leerFoto_().emprendimientos || []).forEach(function (x) { nombres[x.codigo] = x.nombre; });
+  } catch (err) {
+    // Sin foto legible se anota el código sin nombre: el resumen lo completa.
+  }
+  try {
+    if (cache) cache.put('nombres_metricas', JSON.stringify(nombres), SEGUNDOS_CACHE_NOMBRES);
+  } catch (err) {
+    // idem
+  }
+  return nombres;
+}
+
+/**
+ * Escribe las filas al final de la hoja en un solo setValues.
+ *
+ * "Buscar la última fila y escribir debajo" no es atómico: dos visitas al
+ * mismo tiempo podrían escribir en la misma fila y pisarse. Por eso va dentro
+ * de un candado del script, corto (espera hasta 5 s y lo suelta apenas
+ * escribe). No es el candado del documento: publicar lo toma hasta 20 s y las
+ * visitas no deben esperar eso. Si el candado está ocupado, se usa appendRow,
+ * que Google garantiza atómico, fila por fila: más lento, pero no se pierde nada.
+ */
+function anotarMetricas_(filas) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) {
+    var h = hojaMetricas_();
+    filas.forEach(function (f) { h.appendRow(f); });
+    return;
+  }
+  try {
+    var hoja = hojaMetricas_();
+    hoja.getRange(hoja.getLastRow() + 1, 1, filas.length, COLUMNAS_METRICAS.length).setValues(filas);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function hojaMetricas_() {
+  var libro = libro_();
+  return libro.getSheetByName(CONFIG.HOJA_METRICAS) || configurarMetricas_(libro);
+}
+
+/** Crea o arregla la hoja "Métricas". Se puede correr más de una vez. */
+function configurarMetricas_(libro) {
+  var hoja = libro.getSheetByName(CONFIG.HOJA_METRICAS) || libro.insertSheet(CONFIG.HOJA_METRICAS);
+  if (hoja.getLastRow() === 0) hoja.getRange(1, 1, 1, COLUMNAS_METRICAS.length).setValues([COLUMNAS_METRICAS]);
+  hoja.getRange(1, 1, 1, COLUMNAS_METRICAS.length)
+    .setBackground(COLOR.cabecera).setFontWeight('bold').setFontColor('#ffffff').setVerticalAlignment('middle');
+  hoja.setFrozenRows(1);
+  hoja.setColumnWidth(1, 140);
+  hoja.setColumnWidth(6, 200);
+  hoja.getRange('A2:A').setNumberFormat('dd-mm-yyyy hh:mm:ss');
+  // Texto plano: un código como "234567" no debe volverse número.
+  hoja.getRange('B2:I').setNumberFormat('@');
+  hoja.getRange(1, 2).setNote('Un número al azar por pestaña del navegador. No identifica a nadie y no sirve para seguir a una persona.');
+  hoja.getRange(1, 8).setNote('De dónde llegó la visita, solo como categoría: directo (casi siempre, un QR), interno, instagram, whatsapp, google u otro.');
+  var protegida = hoja.getProtections(SpreadsheetApp.ProtectionType.SHEET).some(function (p) {
+    return /^Métricas/.test(p.getDescription());
+  });
+  if (!protegida) {
+    hoja.protect().setDescription('Métricas: la llena el sitio. No la edites; usa IKIGAI → Actualizar resumen de métricas.').setWarningOnly(true);
+  }
+  return hoja;
+}
+
+/** Menú IKIGAI → Actualizar resumen de métricas. */
+function actualizarResumenMetricas() {
+  var libro = libro_();
+  var origen = libro.getSheetByName(CONFIG.HOJA_METRICAS);
+  var n = origen ? origen.getLastRow() - 1 : 0;
+  var filas = n > 0 ? origen.getRange(2, 1, n, COLUMNAS_METRICAS.length).getValues() : [];
+  var r = resumirMetricas_(filas, nombresPublicados_());
+  var tabla = tablaResumen_(r);
+
+  var hoja = libro.getSheetByName(CONFIG.HOJA_RESUMEN) || libro.insertSheet(CONFIG.HOJA_RESUMEN);
+  hoja.clear();
+  hoja.getRange(1, 1, tabla.valores.length, tabla.ancho).setValues(tabla.valores);
+  hoja.getRange('A1').setFontSize(16).setFontWeight('bold').setFontColor(COLOR.cabecera);
+  tabla.titulos.forEach(function (f) { hoja.getRange(f, 1).setFontWeight('bold').setFontSize(12).setFontColor(COLOR.cabecera); });
+  tabla.cabeceras.forEach(function (f) {
+    hoja.getRange(f, 1, 1, tabla.ancho).setFontWeight('bold').setBackground(COLOR.auto);
+  });
+  hoja.setColumnWidth(1, 260);
+  hoja.setColumnWidth(2, 200);
+  libro.setActiveSheet(hoja);
+  try {
+    SpreadsheetApp.getUi().alert(
+      'Resumen actualizado',
+      r.totales.visitas + ' visita(s) y ' + r.totales.sesiones + ' sesión(es) en total. Está en la hoja "' + CONFIG.HOJA_RESUMEN + '".',
+      SpreadsheetApp.getUi().ButtonSet.OK
+    );
+  } catch (err) {
+    // Sin interfaz (desde el editor): no hay alerta.
+  }
+}
+
+/** Una visita directa a una ficha (sin página anterior) casi siempre es un QR. */
+function esEscaneoQR_(evento, pagina, origen) {
+  return evento === 'vista' && origen === 'directo' && (pagina === 'ficha' || pagina === 'ikigai' || pagina === 'no_disponible');
+}
+
+/**
+ * Cuenta todo a partir de las filas de "Métricas". Valores simples, sin
+ * fórmulas: así el resumen no se rompe si alguien ordena o borra filas.
+ */
+function resumirMetricas_(filas, nombres) {
+  nombres = nombres || {};
+  var nuevoGrupo = function () {
+    return { visitas: 0, sesiones: {}, qr: 0, whatsapp: 0, instagram: 0, web: 0, copias: 0, inscripciones: 0 };
+  };
+  var tot = nuevoGrupo();
+  tot.busquedas = 0;
+  tot.desdeIndice = 0;
+  tot.tarjetaComunidad = 0;
+  var porCodigo = {};
+  var porDia = {};
+
+  filas.forEach(function (f) {
+    var fecha = f[0], sesion = String(f[1] || ''), evento = String(f[2] || ''), pagina = String(f[3] || '');
+    var codigo = String(f[4] || ''), nombre = String(f[5] || ''), detalle = String(f[6] || ''), origen = String(f[7] || '');
+    if (!evento) return;
+    var grupos = [tot];
+    if (codigo) {
+      if (!porCodigo[codigo]) { porCodigo[codigo] = nuevoGrupo(); porCodigo[codigo].nombre = ''; }
+      if (nombre) porCodigo[codigo].nombre = nombre;
+      grupos.push(porCodigo[codigo]);
+    }
+    var esFecha = fecha && typeof fecha.getTime === 'function' && !isNaN(fecha.getTime());
+    if (esFecha) {
+      var dia = Utilities.formatDate(fecha, 'America/Santiago', 'yyyy-MM-dd');
+      if (!porDia[dia]) { porDia[dia] = nuevoGrupo(); porDia[dia].etiqueta = Utilities.formatDate(fecha, 'America/Santiago', 'dd-MM-yyyy'); }
+      grupos.push(porDia[dia]);
+    }
+    var qr = esEscaneoQR_(evento, pagina, origen);
+    grupos.forEach(function (g) {
+      if (sesion) g.sesiones[sesion] = true;
+      if (evento === 'vista') g.visitas++;
+      if (qr) g.qr++;
+      if (evento === 'contacto' && g.hasOwnProperty(detalle)) g[detalle]++;
+      if (evento === 'copiar') g.copias++;
+      if (evento === 'comunidad' && detalle === 'inscripcion') g.inscripciones++;
+    });
+    if (evento === 'buscar') tot.busquedas++;
+    if (evento === 'ficha_desde_indice') tot.desdeIndice++;
+    if (evento === 'comunidad' && detalle === 'tarjeta') tot.tarjetaComunidad++;
+  });
+
+  var cuenta = function (g) { return Object.keys(g.sesiones).length; };
+  var emprendimientos = Object.keys(porCodigo).map(function (c) {
+    var g = porCodigo[c];
+    return {
+      codigo: c, nombre: nombres[c] || g.nombre || '', visitas: g.visitas, sesiones: cuenta(g), qr: g.qr,
+      whatsapp: g.whatsapp, instagram: g.instagram, web: g.web, copias: g.copias,
+    };
+  }).sort(function (a, b) { return b.visitas - a.visitas || b.sesiones - a.sesiones || (a.nombre < b.nombre ? -1 : 1); });
+  var dias = Object.keys(porDia).sort().map(function (k) {
+    var g = porDia[k];
+    return {
+      dia: g.etiqueta, visitas: g.visitas, sesiones: cuenta(g), qr: g.qr,
+      contactos: g.whatsapp + g.instagram + g.web, copias: g.copias, inscripciones: g.inscripciones,
+    };
+  });
+  return {
+    totales: {
+      visitas: tot.visitas, sesiones: cuenta(tot), qr: tot.qr, whatsapp: tot.whatsapp, instagram: tot.instagram,
+      web: tot.web, copias: tot.copias, inscripciones: tot.inscripciones, busquedas: tot.busquedas,
+      desdeIndice: tot.desdeIndice, tarjetaComunidad: tot.tarjetaComunidad,
+    },
+    emprendimientos: emprendimientos,
+    dias: dias,
+  };
+}
+
+/** El resumen como una sola matriz para un solo setValues. */
+function tablaResumen_(r) {
+  var ancho = 9;
+  var valores = [];
+  var titulos = [];
+  var cabeceras = [];
+  var fila = function (celdas) {
+    var f = celdas.slice();
+    while (f.length < ancho) f.push('');
+    valores.push(f);
+    return valores.length;
+  };
+  var t = r.totales;
+  fila(['Resumen de métricas del Mercadito IKIGAI']);
+  fila(['Actualizado el ' + fechaCorta_(new Date()) + '. Para ponerlo al día: IKIGAI → Actualizar resumen de métricas.']);
+  fila(['']);
+  titulos.push(fila(['Totales']));
+  fila(['Visitas', t.visitas]);
+  fila(['Sesiones únicas (pestañas del navegador)', t.sesiones]);
+  fila(['Escaneos de QR (probables)', t.qr]);
+  fila(['Clics en WhatsApp', t.whatsapp]);
+  fila(['Clics en Instagram', t.instagram]);
+  fila(['Clics en sitio web', t.web]);
+  fila(['Datos de transferencia copiados', t.copias]);
+  fila(['Inscripciones a la Comunidad IKIGAI', t.inscripciones]);
+  fila(['Búsquedas en el índice', t.busquedas]);
+  fila(['Fichas abiertas desde el índice', t.desdeIndice]);
+  fila(['']);
+  titulos.push(fila(['Por emprendimiento (de más a menos visitas)']));
+  cabeceras.push(fila(['Emprendimiento', 'Código', 'Visitas', 'Sesiones', 'Escaneos de QR', 'WhatsApp', 'Instagram', 'Sitio web', 'Copias']));
+  r.emprendimientos.forEach(function (e) {
+    fila([e.nombre || '(sin nombre)', e.codigo, e.visitas, e.sesiones, e.qr, e.whatsapp, e.instagram, e.web, e.copias]);
+  });
+  if (!r.emprendimientos.length) fila(['Todavía no hay visitas a fichas.']);
+  fila(['']);
+  titulos.push(fila(['Por día']));
+  cabeceras.push(fila(['Día', 'Visitas', 'Sesiones', 'Escaneos de QR', 'Contactos', 'Copias', 'Inscripciones']));
+  r.dias.forEach(function (d) {
+    fila([d.dia, d.visitas, d.sesiones, d.qr, d.contactos, d.copias, d.inscripciones]);
+  });
+  if (!r.dias.length) fila(['Todavía no hay visitas.']);
+  return { valores: valores, ancho: ancho, titulos: titulos, cabeceras: cabeceras };
 }
 
 function json_(o) {
@@ -1136,6 +1457,7 @@ function configurar() {
   if (nueva) cargarEjemplos_(hoja, cols);
   configurarRegistro_(libro);
   configurarClub_(libro);
+  configurarMetricas_(libro);
   configurarInstrucciones_(libro);
   if (!libro.getSheetByName(CONFIG.HOJA_FOTO)) crearHojaFoto_(libro);
   var carpeta = carpetaLogos_();
@@ -1230,12 +1552,18 @@ function configurarInstrucciones_(libro) {
     ['• Si alguien pide no recibir más correos, escribe la fecha en su columna "Baja" (no borres la fila) y sácala de tu lista de envío.'],
     ['• Usa estos correos solo para lo que aceptaron: descuentos, novedades y concursos de IKIGAI. No los compartas con nadie.'],
     [''],
+    ['Métricas de visitas'],
+    ['• El sitio anota cada visita y cada botón usado (WhatsApp, Instagram, web, Copiar datos) en la hoja "' + CONFIG.HOJA_METRICAS + '". Es anónimo: sin cookies, sin correos y sin saber quién es la persona.'],
+    ['• Para verlo resumido: IKIGAI → Actualizar resumen de métricas. Arma la hoja "' + CONFIG.HOJA_RESUMEN + '" con los totales, una tabla por emprendimiento y otra por día.'],
+    ['• "Escaneos de QR (probables)" son las visitas que llegaron directo a una ficha, sin pasar por otra página: casi siempre, alguien que escaneó el QR.'],
+    ['• No edites la hoja "' + CONFIG.HOJA_METRICAS + '": la llena el sitio. El resumen se puede volver a armar cuando quieras.'],
+    [''],
     ['Sitio: ' + CONFIG.SITIO],
   ];
   hoja.getRange(1, 1, t.length, 1).setValues(t).setWrap(true).setVerticalAlignment('top');
   hoja.setColumnWidth(1, 820);
   hoja.getRange('A1').setFontSize(16).setFontWeight('bold').setFontColor(COLOR.cabecera);
-  ['A3', 'A9', 'A15', 'A20', 'A25', 'A31'].forEach(function (a) { hoja.getRange(a).setFontWeight('bold').setFontSize(12).setFontColor(COLOR.cabecera); });
+  ['A3', 'A9', 'A15', 'A20', 'A25', 'A31', 'A37'].forEach(function (a) { hoja.getRange(a).setFontWeight('bold').setFontSize(12).setFontColor(COLOR.cabecera); });
   hoja.setHiddenGridlines(true);
 }
 

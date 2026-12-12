@@ -70,6 +70,9 @@
       listoTitulo.textContent = '¡Listo! Ya eres parte de la Comunidad IKIGAI';
       listoTxt.textContent = 'Este correo ya estaba inscrito. Te seguiremos escribiendo con descuentos, novedades y sorteos.';
     }
+    try {
+      if (window.mercaditoMedir) window.mercaditoMedir('comunidad', { detalle: r && r.ya ? 'ya_inscrita' : 'inscripcion' });
+    } catch (e) { /* las métricas nunca frenan la inscripción */ }
     form.hidden = true;
     listo.hidden = false;
     estado.textContent = '';

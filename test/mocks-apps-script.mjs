@@ -285,7 +285,14 @@ export function cargarScript(rutaGs, opciones = {}) {
   };
 
   const Utilities = {
-    formatDate: (d, _tz, _fmt) => new Date(d.getTime()).toISOString().slice(0, 16).replace('T', ' '),
+    // En UTC, no en America/Santiago. Los formatos de día que usa el resumen
+    // de métricas se respetan; el resto queda como "aaaa-mm-dd hh:mm".
+    formatDate: (d, _tz, fmt) => {
+      const iso = new Date(d.getTime()).toISOString();
+      if (fmt === 'yyyy-MM-dd') return iso.slice(0, 10);
+      if (fmt === 'dd-MM-yyyy') return iso.slice(8, 10) + '-' + iso.slice(5, 7) + '-' + iso.slice(0, 4);
+      return iso.slice(0, 16).replace('T', ' ');
+    },
     base64Encode: (bytes) => Buffer.from(Uint8Array.from(bytes, (b) => b & 0xff)).toString('base64'),
   };
 
@@ -413,9 +420,19 @@ export function cargarScript(rutaGs, opciones = {}) {
     },
   };
 
+  // CacheService: estado.cache guarda lo puesto (sin vencimiento).
+  estado.cache = estado.cache || {};
+  const CacheService = {
+    getScriptCache: () => ({
+      get: (k) => (k in estado.cache ? estado.cache[k] : null),
+      put: (k, v) => { estado.cache[k] = String(v); },
+      remove: (k) => { delete estado.cache[k]; },
+    }),
+  };
+
   const ctx = vm.createContext({
     SpreadsheetApp, FormApp, PropertiesService, LockService, Session, Utilities, DriveApp, UrlFetchApp, ContentService, HtmlService,
-    console,
+    CacheService, console,
   });
   vm.runInContext(readFileSync(rutaGs, 'utf8'), ctx, { filename: 'Codigo.gs' });
   return { ctx, estado };

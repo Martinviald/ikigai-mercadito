@@ -36,7 +36,7 @@ export const ICONOS = {
  * Esqueleto común. `acento` define las variables de color de la ficha; en el
  * resto de las páginas manda el musgo de IKIGAI.
  */
-export function pagina({ titulo, descripcion, cuerpo, ctx, acento, noindex, og, canonica, clase = '', scripts = [] }) {
+export function pagina({ titulo, descripcion, cuerpo, ctx, acento, noindex, og, canonica, clase = '', scripts = [], medir }) {
   const vars = acento
     ? ` style="--a-claro:${acento.claro};--a-oscuro:${acento.oscuro};--a-base:${acento.base}"`
     : '';
@@ -59,12 +59,21 @@ ${og ? `<meta property="og:image" content="${e(og)}">\n` : ''}${canonica ? `<met
 <link rel="preload" href="/assets/fuentes/karla-400-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/estilo.css?v=${v}">
 ${scripts.map((s) => `<script src="/assets/${s}?v=${v}" defer></script>`).join('\n')}
-</head>
+${medir ? scriptMedir(medir, ctx) + '\n' : ''}</head>
 <body class="${clase}">
 ${cuerpo}
 </body>
 </html>
 `;
+}
+
+/**
+ * Métricas anónimas (estaticos/medir.js). `pagina` es el tipo de página y
+ * `codigo` el del emprendimiento, si hay. Sin endpoint, el script no hace nada.
+ * Va en todas las páginas menos en las tarjetas QR.
+ */
+function scriptMedir({ pagina: tipo, codigo = '' }, ctx) {
+  return `<script src="/assets/medir.js?v=${ctx.versionAssets}" defer data-endpoint="${e(ctx.endpoint || '')}" data-pagina="${e(tipo)}" data-codigo="${e(codigo)}"></script>`;
 }
 
 function barra() {
@@ -83,6 +92,7 @@ function pie({ conVolver = true, conClub = true } = {}) {
     <p>Forma parte del <strong>${e(SITIO.nombre)}</strong>, una iniciativa de la comunidad
     <a href="${SITIO.webComunidad}">${e(SITIO.comunidad)}</a>.</p>
     ${conClub ? `<a class="pie-club" href="/ikigai">${ICONOS.correo}<span>Únete a la Comunidad IKIGAI: descuentos y sorteos</span></a>` : ''}
+    <p class="pie-privacidad">Medimos las visitas de forma anónima, sin cookies.</p>
   </div>
 </footer>`;
 }
@@ -101,15 +111,15 @@ function botonesContacto(f) {
   const botones = [];
   if (c.whatsapp) {
     const msj = encodeURIComponent(`Hola, te escribo desde el ${SITIO.nombre}.`);
-    botones.push(`<a class="accion" href="https://wa.me/${c.whatsapp.numero}?text=${msj}" rel="noopener">
+    botones.push(`<a class="accion" data-contacto="whatsapp" href="https://wa.me/${c.whatsapp.numero}?text=${msj}" rel="noopener">
       ${ICONOS.whatsapp}<span class="accion-txt"><span class="accion-et">WhatsApp</span><span class="accion-sub">${e(c.whatsapp.visible)}</span></span></a>`);
   }
   if (c.instagram) {
-    botones.push(`<a class="accion" href="https://www.instagram.com/${e(c.instagram)}/" rel="noopener">
+    botones.push(`<a class="accion" data-contacto="instagram" href="https://www.instagram.com/${e(c.instagram)}/" rel="noopener">
       ${ICONOS.instagram}<span class="accion-txt"><span class="accion-et">Instagram</span><span class="accion-sub">@${e(c.instagram)}</span></span></a>`);
   }
   if (c.web) {
-    botones.push(`<a class="accion" href="${e(c.web)}" rel="noopener">
+    botones.push(`<a class="accion" data-contacto="web" href="${e(c.web)}" rel="noopener">
       ${ICONOS.web}<span class="accion-txt"><span class="accion-et">Sitio web</span><span class="accion-sub">${e(c.webVisible)}</span></span></a>`);
   }
   if (!botones.length) return '';
@@ -121,11 +131,11 @@ function botonesContacto(f) {
 function tarjetaTransferencia(f) {
   const t = f.transferencia;
   if (!t) return '';
-  const fila = (et, valor, copiar) => `<div class="dato">
+  const fila = (et, valor, copiar, campo) => `<div class="dato">
         <dt>${et}</dt>
         <dd><span class="dato-v">${e(valor)}</span>${
           copiar
-            ? `<button type="button" class="mini" data-copiar="${e(copiar)}" data-aviso="${e(et)} copiado" aria-label="Copiar ${e(et.toLowerCase())}">${ICONOS.copiar}</button>`
+            ? `<button type="button" class="mini" data-copiar="${e(copiar)}" data-campo="${campo}" data-aviso="${e(et)} copiado" aria-label="Copiar ${e(et.toLowerCase())}">${ICONOS.copiar}</button>`
             : ''
         }</dd>
       </div>`;
@@ -136,11 +146,11 @@ function tarjetaTransferencia(f) {
     </header>
     <dl class="datos">
       ${fila('Nombre', t.titular)}
-      ${fila('RUT', t.rut, t.rut)}
+      ${fila('RUT', t.rut, t.rut, 'rut')}
       ${fila('Banco', t.banco)}
       ${fila('Tipo de cuenta', t.tipo)}
-      ${fila('Número de cuenta', t.numero, t.numero)}
-      ${t.correo ? fila('Correo', t.correo, t.correo) : ''}
+      ${fila('Número de cuenta', t.numero, t.numero, 'numero')}
+      ${t.correo ? fila('Correo', t.correo, t.correo, 'correo') : ''}
     </dl>
     <button type="button" class="copiar" data-copiar="${e(f.textoCopiar)}" data-aviso="¡Copiado!">
       <span class="copiar-ico">${ICONOS.copiar}</span><span class="copiar-txt">Copiar datos</span>
@@ -159,7 +169,7 @@ function recortar(texto, max) {
  * Ficha de un emprendimiento. La de IKIGAI (/ikigai) usa la misma plantilla y
  * agrega su tarjeta de la comunidad en `extra`, entre el contacto y la transferencia.
  */
-export function paginaFicha(f, ctx, { extra = '', scripts = [], og, conClub = true } = {}) {
+export function paginaFicha(f, ctx, { extra = '', scripts = [], og, conClub = true, medir = { pagina: 'ficha', codigo: f.codigo } } = {}) {
   const url = `${ctx.sitio}${f.ruta || `/e/${f.codigo}`}`;
   const desc = f.mision
     ? recortar(f.mision.replace(/\s+/g, ' '), 155)
@@ -190,6 +200,7 @@ ${pie({ conClub })}
     canonica: url,
     clase: 'p-ficha',
     scripts: ['copiar.js', ...scripts],
+    medir,
   });
 }
 
@@ -259,6 +270,7 @@ export function paginaIkigai(f, ctx) {
     scripts: ctx.endpoint ? ['club.js'] : [],
     og: ctx.sitio + '/assets/img/og-mercadito.png',
     conClub: false,
+    medir: { pagina: 'ikigai', codigo: 'ikigai' },
   });
 }
 
@@ -331,12 +343,13 @@ ${pie({ conVolver: false })}`;
     canonica: ctx.sitio + '/',
     clase: 'p-indice',
     scripts: buscador ? ['buscar.js'] : [],
+    medir: { pagina: 'indice' },
   });
 }
 
 // ---------------------------------------------------------------- avisos
 
-function paginaAviso({ titulo, texto, ctx, codigo }) {
+function paginaAviso({ titulo, texto, ctx, codigo, tipo }) {
   const cuerpo = `${barra()}
 <main class="aviso-main">
   <i class="marca grande" aria-hidden="true"></i>
@@ -353,6 +366,7 @@ ${pie({ conVolver: false })}`;
     noindex: true,
     canonica: codigo ? `${ctx.sitio}/e/${codigo}` : null,
     clase: 'p-aviso',
+    medir: { pagina: tipo, codigo: codigo || '' },
   });
 }
 
@@ -362,6 +376,7 @@ export function paginaNoDisponible(codigo, ctx) {
     texto: 'Puede que esté actualizando sus datos o que ya no participe del mercadito. Mientras tanto, puedes conocer a las demás emprendedoras.',
     ctx,
     codigo,
+    tipo: 'no_disponible',
   });
 }
 
@@ -370,6 +385,7 @@ export function pagina404(ctx) {
     titulo: 'No encontramos esta página',
     texto: 'Revisa que la dirección esté bien escrita o escanea de nuevo el código QR.',
     ctx,
+    tipo: '404',
   });
 }
 

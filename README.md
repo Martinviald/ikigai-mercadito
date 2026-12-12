@@ -57,11 +57,12 @@ Planilla de Google ──"IKIGAI → Publicar cambios"──▶ guarda una foto 
 
 ### La URL del Apps Script queda pública
 
-Para recibir inscripciones, el build escribe la URL de `MERCADITO_ENDPOINT` en
-`/ikigai.html`, así que deja de ser secreta. Es aceptable: `doGet` solo entrega
-lo que ya está publicado en el sitio, y `doPost` solo agrega correos a la hoja
-de la comunidad (valida el correo, recorta los largos, ignora duplicados y tiene una
-trampa para robots). Nada permite leer la planilla ni los correos inscritos.
+Para recibir inscripciones y métricas, el build escribe la URL de
+`MERCADITO_ENDPOINT` en las páginas, así que deja de ser secreta. Es aceptable:
+`doGet` solo entrega lo que ya está publicado en el sitio, y `doPost` solo
+agrega correos a la hoja de la comunidad (valida el correo, recorta los largos,
+ignora duplicados y tiene una trampa para robots) o filas a la hoja de métricas
+(solo valores de una lista cerrada, a lo más 20 por pedido). Nada permite leer la planilla ni los correos inscritos.
 Si algún día llega spam, se puede cambiar la URL con una implementación nueva
 y actualizar el secreto.
 
@@ -75,6 +76,49 @@ repetido, así que reenviar no duplica nada.
 Sin `MERCADITO_ENDPOINT` (por ejemplo, `npm run ver`), la tarjeta de la comunidad se
 muestra como "Muy pronto". Para probarla en local, `test/sitio.test.mjs` levanta
 un Apps Script falso (`crearEndpointPrueba` en `src/servir.mjs`) en otro puerto.
+
+### Métricas anónimas
+
+`estaticos/medir.js` va en todas las páginas menos en las tarjetas QR y manda
+eventos al mismo Apps Script (`doPost`, `accion: "medir"`), que los anota en la
+hoja **Métricas** de la planilla. **IKIGAI → Actualizar resumen de métricas**
+arma la hoja **Resumen de métricas** (totales, una tabla por emprendimiento y
+otra por día, con valores y no fórmulas). El pie de cada página lo avisa:
+"Medimos las visitas de forma anónima, sin cookies".
+
+| Evento | Cuándo | Detalle |
+|---|---|---|
+| `vista` | se abre una página (no cuenta recargas ni "atrás") | origen: `directo`, `interno`, `instagram`, `whatsapp`, `google` u `otro` |
+| `contacto` | clic en WhatsApp, Instagram o web | `whatsapp`, `instagram`, `web` |
+| `copiar` | "Copiar datos" o un botón chico | `todo`, `rut`, `numero`, `correo` |
+| `buscar` | se deja de escribir en el buscador del índice (1,2 s) | cuántos resultados hubo |
+| `ficha_desde_indice` | clic en una tarjeta del índice | (el código de la ficha) |
+| `comunidad` | la tarjeta de /ikigai se ve, o alguien se inscribe | `tarjeta`, `inscripcion`, `ya_inscrita` |
+
+Cada evento lleva además el tipo de página (`indice`, `ficha`, `ikigai`,
+`no_disponible`, `404`), el código del emprendimiento si hay, una sesión al
+azar guardada en `sessionStorage` (dura lo que dura la pestaña), `movil` o
+`escritorio` según el ancho de la ventana y la hora del navegador. La hoja
+guarda la hora del servidor, no la del navegador.
+
+**Qué no se guarda nunca:** cookies (no hay ninguna), IP, el navegador o el
+aparato, la dirección de donde vino la visita (solo la categoría), la ruta de
+un 404, lo que se escribe en el buscador, correos ni nombres. El script solo
+acepta valores de una lista cerrada: aunque su URL es pública, nadie puede
+escribir texto libre en la hoja.
+
+**El QR no cambia para medir.** Un escaneo se deduce: una `vista` de una ficha
+con origen `directo` (sin página anterior) casi siempre es un QR. También cuenta
+así quien abre un enlace guardado o escrito a mano; por eso el resumen dice
+"probables".
+
+**Por qué `fetch` antes que `sendBeacon`.** Los dos sobreviven a que la página
+se cierre, pero `sendBeacon` siempre manda las cookies que el navegador tenga
+para el destino, y el destino es `script.google.com`: le diría a Google qué
+cuenta visitó qué ficha. `fetch` con `keepalive: true` y `credentials: "omit"`
+no manda ninguna. `sendBeacon` queda solo para navegadores sin `keepalive`.
+
+Sin `MERCADITO_ENDPOINT` (vista previa local), el script no hace nada.
 
 ## Por qué GitHub Pages y no Netlify
 

@@ -114,7 +114,7 @@ test('configurar() en una planilla vacía crea las hojas, las cabeceras y dos ej
   ctx.configurar();
 
   const nombres = estado.libro.getSheets().map((h) => h.getName());
-  for (const n of ['Emprendimientos', 'Registro', 'Instrucciones', '_publicado', 'Comunidad IKIGAI']) assert.ok(nombres.includes(n), 'falta la hoja ' + n);
+  for (const n of ['Emprendimientos', 'Registro', 'Instrucciones', '_publicado', 'Comunidad IKIGAI', 'Métricas']) assert.ok(nombres.includes(n), 'falta la hoja ' + n);
   assert.equal(nombres[0], 'Emprendimientos', 'la hoja vacía inicial se reutiliza');
 
   assert.deepEqual(columnas(estado), plano(ctx.COLUMNAS.map((c) => c.titulo)));
@@ -142,7 +142,7 @@ test('configurar() en una planilla vacía crea las hojas, las cabeceras y dos ej
   // Se puede correr dos veces sin duplicar nada.
   ctx.configurar();
   assert.deepEqual(columnas(estado), plano(ctx.COLUMNAS.map((c) => c.titulo)));
-  assert.equal(estado.libro.getSheets().length, 5);
+  assert.equal(estado.libro.getSheets().length, 6);
   assert.equal(estado.carpetas.length, 1, 'reutiliza la carpeta de logos');
   assert.equal(hoja(estado).getLastRow(), 3, 'no vuelve a cargar los ejemplos');
 });
@@ -872,4 +872,215 @@ test('traerRespuestas(): la cuenta escrita en texto libre ("Cuenta bancaria") qu
   assert.equal(f.titular, '', 'no se adivina qué línea es qué');
   assert.match(f.notas, /Cuenta bancaria \(pásala a sus columnas\): Francisca del Solar \/ 10319072-k \/ Banco Falabella \/ Cuenta corriente \/ 19811035492$/);
   assert.match(ultimaAlerta(estado).mensaje, /1 emprendimiento\(s\) nuevo/);
+});
+
+// ------------------------------------------------------------ Métricas (doPost accion "medir")
+
+const SESION = 'a1b2c3d4e5f6';
+const evento = (extra) => ({ evento: 'vista', pagina: 'ficha', codigo: 'k7m2qx', detalle: '', origen: 'directo', sesion: SESION, dispositivo: 'movil', t: 1765540000000, ...extra });
+
+function filasMetricas(estado) {
+  const h = hoja(estado, 'Métricas');
+  const n = h ? h.getLastRow() : 0;
+  return n < 2 ? [] : h.getRange(2, 1, n - 1, 9).getValues();
+}
+
+/** Planilla configurada y con Luna publicada con el código k7m2qx. */
+function entornoConFicha() {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  borrarFila(estado, 2);
+  borrarFila(estado, 3);
+  escribir(ctx, estado, 2, { ...LUNA, codigo: 'k7m2qx' });
+  ctx.publicar();
+  assert.equal(ultimaAlerta(estado).titulo, 'Publicado');
+  return { ctx, estado };
+}
+
+test('configurar() crea la hoja Métricas con sus columnas, protección de aviso y una sola vez', () => {
+  const { ctx, estado } = nuevoEntorno();
+  ctx.configurar();
+  ctx.configurar();
+  const h = hoja(estado, 'Métricas');
+  assert.equal(h.getRange(1, 1, 1, 9).getValues()[0].join('|'), 'Fecha|Sesión|Evento|Página|Código|Emprendimiento|Detalle|Origen|Dispositivo');
+  const protecciones = h.getProtections();
+  assert.equal(protecciones.length, 1, 'no duplica la protección');
+  assert.equal(protecciones[0].isWarningOnly(), true);
+  assert.equal(h.celda(2, 5).fmt, '@', 'el código queda como texto');
+  const instrucciones = hoja(estado, 'Instrucciones').getRange(1, 1, 45, 1).getValues().map((f) => f[0]).join('\n');
+  assert.match(instrucciones, /Actualizar resumen de métricas/);
+});
+
+test('medir: un lote válido se anota en una sola escritura, con el nombre del emprendimiento', () => {
+  const { ctx, estado } = entornoConFicha();
+  const lote = [
+    evento(),
+    evento({ evento: 'contacto', detalle: 'whatsapp', origen: '' }),
+    evento({ evento: 'copiar', detalle: 'todo', origen: '' }),
+    evento({ evento: 'copiar', detalle: 'rut', origen: '' }),
+    evento({ evento: 'vista', pagina: 'indice', codigo: '', origen: 'instagram', dispositivo: 'escritorio' }),
+    evento({ evento: 'buscar', pagina: 'indice', codigo: '', detalle: 3, origen: '' }),
+    evento({ evento: 'ficha_desde_indice', pagina: 'indice', codigo: 'k7m2qx', origen: '' }),
+    evento({ evento: 'comunidad', pagina: 'ikigai', codigo: 'ikigai', detalle: 'inscripcion', origen: '' }),
+  ];
+  estado.lockLiberado = false;
+  assert.deepEqual(doPost(ctx, { accion: 'medir', eventos: lote }), { ok: true, guardados: 8, descartados: 0 });
+  assert.equal(estado.lockLiberado, true, 'suelta el candado');
+  const filas = filasMetricas(estado);
+  assert.equal(filas.length, 8);
+  const [fecha, sesion, ev, pagina, codigo, nombre, detalle, origen, disp] = filas[0];
+  assert.ok(Object.prototype.toString.call(fecha) === '[object Date]', 'fecha del servidor');
+  assert.deepEqual([sesion, ev, pagina, codigo, nombre, detalle, origen, disp], [SESION, 'vista', 'ficha', 'k7m2qx', 'Luna Cerámica', '', 'directo', 'movil']);
+  assert.deepEqual(filas[1].slice(2, 8), ['contacto', 'ficha', 'k7m2qx', 'Luna Cerámica', 'whatsapp', '']);
+  assert.deepEqual(filas[4].slice(4, 9), ['', '', '', 'instagram', 'escritorio']);
+  assert.equal(filas[5][6], '3', 'la búsqueda solo guarda cuántos resultados hubo');
+  assert.deepEqual(filas[7].slice(4, 7), ['ikigai', 'IKIGAI Women', 'inscripcion']);
+  // El nombre quedó en caché: el siguiente lote no relee la foto.
+  assert.match(estado.cache.nombres_metricas, /Luna Cer/);
+  estado.cache.nombres_metricas = JSON.stringify({ k7m2qx: 'Desde la caché' });
+  doPost(ctx, { accion: 'medir', eventos: [evento()] });
+  assert.equal(filasMetricas(estado)[8][5], 'Desde la caché');
+});
+
+test('medir: eventos, páginas, orígenes o detalles fuera de la lista se descartan', () => {
+  const { ctx, estado } = entornoConFicha();
+  const malos = [
+    evento({ evento: 'borrar_todo' }),
+    evento({ evento: 'vista', origen: 'https://l.instagram.com/?u=secreto' }),
+    evento({ evento: 'vista', pagina: '/e/k7m2qx?x=1' }),
+    evento({ evento: 'buscar', pagina: 'indice', codigo: '', detalle: 'ceramica', origen: '' }),
+    evento({ evento: 'copiar', detalle: 'ana@ejemplo.cl', origen: '' }),
+    evento({ evento: 'contacto', detalle: 'telegram', origen: '' }),
+    evento({ sesion: 'ana@ejemplo.cl' }),
+    evento({ sesion: '' }),
+    'no soy un objeto',
+    null,
+  ];
+  assert.deepEqual(doPost(ctx, { accion: 'medir', eventos: malos }), { ok: false, error: 'evento' });
+  assert.equal(filasMetricas(estado).length, 0);
+  // Uno bueno entre malos: se guarda solo el bueno.
+  assert.deepEqual(doPost(ctx, { accion: 'medir', eventos: [malos[0], evento(), malos[4]] }), { ok: true, guardados: 1, descartados: 2 });
+  assert.equal(filasMetricas(estado).length, 1);
+  assert.ok(!JSON.stringify(filasMetricas(estado)).includes('@'), 'ningún correo llega a la hoja');
+});
+
+test('medir: un código inválido se descarta; "ikigai" y vacío se aceptan', () => {
+  const { ctx, estado } = entornoConFicha();
+  for (const codigo of ['K7M2QX1', 'abc', 'k7m2q0', '=1+1', 'ikigai2']) {
+    assert.deepEqual(doPost(ctx, { accion: 'medir', eventos: [evento({ codigo })] }), { ok: false, error: 'evento' }, codigo);
+  }
+  assert.equal(filasMetricas(estado).length, 0);
+  assert.equal(doPost(ctx, { accion: 'medir', eventos: [evento({ codigo: 'ikigai', pagina: 'ikigai' }), evento({ codigo: '', pagina: '404' })] }).guardados, 2);
+  // Un código válido pero que no está publicado se anota sin nombre.
+  assert.equal(doPost(ctx, { accion: 'medir', eventos: [evento({ codigo: 'q9zz4a', pagina: 'no_disponible' })] }).ok, true);
+  assert.equal(filasMetricas(estado)[2][5], '');
+});
+
+test('medir: recorta los largos', () => {
+  const { ctx, estado } = entornoConFicha();
+  assert.deepEqual(doPost(ctx, { accion: 'medir', eventos: [evento({ sesion: 'a'.repeat(5000) })] }), { ok: false, error: 'evento' });
+  assert.deepEqual(doPost(ctx, { accion: 'medir', eventos: [evento({ detalle: 'x'.repeat(5000) })] }), { ok: false, error: 'evento' });
+  doPost(ctx, { accion: 'medir', eventos: [evento({ dispositivo: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)' })] });
+  const f = filasMetricas(estado)[0];
+  assert.equal(f[8], '', 'un dispositivo desconocido no se guarda tal cual');
+  assert.ok(f.every((v) => typeof v !== 'string' || v.length <= 120));
+});
+
+test('medir: lote vacío, que no es lista o de más de 20 se rechaza entero', () => {
+  const { ctx, estado } = entornoConFicha();
+  assert.deepEqual(doPost(ctx, { accion: 'medir' }), { ok: false, error: 'eventos' });
+  assert.deepEqual(doPost(ctx, { accion: 'medir', eventos: [] }), { ok: false, error: 'eventos' });
+  assert.deepEqual(doPost(ctx, { accion: 'medir', eventos: evento() }), { ok: false, error: 'eventos' });
+  assert.deepEqual(doPost(ctx, { accion: 'medir', eventos: Array.from({ length: 21 }, () => evento()) }), { ok: false, error: 'eventos' });
+  assert.equal(filasMetricas(estado).length, 0);
+  assert.deepEqual(doPost(ctx, { accion: 'medir', eventos: Array.from({ length: 20 }, () => evento()) }), { ok: true, guardados: 20, descartados: 0 });
+});
+
+test('medir: con el candado ocupado igual anota (appendRow, fila por fila)', () => {
+  const { ctx, estado } = entornoConFicha();
+  doPost(ctx, { accion: 'medir', eventos: [evento()] });
+  estado.lockOcupado = true;
+  assert.deepEqual(doPost(ctx, { accion: 'medir', eventos: [evento({ evento: 'copiar', detalle: 'todo', origen: '' }), evento()] }), { ok: true, guardados: 2, descartados: 0 });
+  const filas = filasMetricas(estado);
+  assert.equal(filas.length, 3);
+  assert.equal(filas[1][2], 'copiar');
+});
+
+test('medir: siempre JSON, también sin la hoja creada, con cuerpo roto o con la planilla caída', () => {
+  const { ctx, estado } = nuevoEntorno();
+  estado.propiedades.SPREADSHEET_ID = 'libro-de-prueba';
+  // Sin configurar(): crea la hoja Métricas y sin foto anota sin nombre.
+  assert.deepEqual(doPost(ctx, { accion: 'medir', eventos: [evento()] }), { ok: true, guardados: 1, descartados: 0 });
+  assert.equal(filasMetricas(estado).length, 1);
+  assert.deepEqual(doPost(ctx, '{"accion":"medir","eventos":[', { crudo: true }), { ok: false, error: 'accion' });
+  estado.libro.getSheetByName = () => { throw new Error('Sheets se cayó'); };
+  assert.deepEqual(doPost(ctx, { accion: 'medir', eventos: [evento({ codigo: '' , pagina: 'indice' })] }), { ok: false, error: 'interno' });
+});
+
+test('resumen de métricas: totales, tabla por emprendimiento ordenada por visitas y tabla por día', () => {
+  const { ctx } = nuevoEntorno();
+  const d1 = new Date('2026-12-13T15:00:00Z');
+  const d2 = new Date('2026-12-14T15:00:00Z');
+  const F = (fecha, sesion, ev, pagina, codigo, nombre, detalle, origen) => [fecha, sesion, ev, pagina, codigo, nombre, detalle, origen, 'movil'];
+  const filas = [
+    F(d1, 's1', 'vista', 'ficha', 'k7m2qx', 'Luna', '', 'directo'),
+    F(d1, 's1', 'contacto', 'ficha', 'k7m2qx', 'Luna', 'whatsapp', ''),
+    F(d1, 's1', 'copiar', 'ficha', 'k7m2qx', 'Luna', 'todo', ''),
+    F(d1, 's2', 'vista', 'indice', '', '', '', 'instagram'),
+    F(d1, 's2', 'buscar', 'indice', '', '', '3', ''),
+    F(d1, 's2', 'ficha_desde_indice', 'indice', 'h3rz5d', 'Raíz', '', ''),
+    F(d1, 's2', 'vista', 'ficha', 'h3rz5d', 'Raíz', '', 'interno'),
+    F(d2, 's3', 'vista', 'ficha', 'h3rz5d', 'Raíz', '', 'directo'),
+    F(d2, 's3', 'contacto', 'ficha', 'h3rz5d', 'Raíz', 'instagram', ''),
+    F(d2, 's4', 'vista', 'ficha', 'h3rz5d', 'Raíz', '', 'whatsapp'),
+    F(d2, 's4', 'contacto', 'ficha', 'h3rz5d', 'Raíz', 'web', ''),
+    F(d2, 's5', 'vista', 'ikigai', 'ikigai', 'IKIGAI Women', '', 'directo'),
+    F(d2, 's5', 'comunidad', 'ikigai', 'ikigai', 'IKIGAI Women', 'tarjeta', ''),
+    F(d2, 's5', 'comunidad', 'ikigai', 'ikigai', 'IKIGAI Women', 'inscripcion', ''),
+    F('', '', '', '', '', '', '', ''),
+  ];
+  const r = plano(ctx.resumirMetricas_(filas, { h3rz5d: 'Raíz Botánica' }));
+  assert.deepEqual(r.totales, {
+    visitas: 6, sesiones: 5, qr: 3, whatsapp: 1, instagram: 1, web: 1, copias: 1, inscripciones: 1,
+    busquedas: 1, desdeIndice: 1, tarjetaComunidad: 1,
+  });
+  assert.deepEqual(r.emprendimientos.map((e) => [e.codigo, e.nombre, e.visitas, e.sesiones, e.qr, e.whatsapp, e.instagram, e.web, e.copias]), [
+    ['h3rz5d', 'Raíz Botánica', 3, 3, 1, 0, 1, 1, 0],
+    ['ikigai', 'IKIGAI Women', 1, 1, 1, 0, 0, 0, 0],
+    ['k7m2qx', 'Luna', 1, 1, 1, 1, 0, 0, 1],
+  ]);
+  assert.deepEqual(r.dias, [
+    { dia: '13-12-2026', visitas: 3, sesiones: 2, qr: 1, contactos: 1, copias: 1, inscripciones: 0 },
+    { dia: '14-12-2026', visitas: 3, sesiones: 3, qr: 2, contactos: 2, copias: 0, inscripciones: 1 },
+  ]);
+});
+
+test('actualizarResumenMetricas() arma la hoja con valores (sin fórmulas) y se puede repetir', () => {
+  const { ctx, estado } = entornoConFicha();
+  doPost(ctx, { accion: 'medir', eventos: [evento(), evento({ evento: 'contacto', detalle: 'whatsapp', origen: '' }), evento({ sesion: 'zzzzzzzz9999', origen: 'interno' })] });
+  ctx.actualizarResumenMetricas();
+  ctx.actualizarResumenMetricas();
+  assert.equal(ultimaAlerta(estado).titulo, 'Resumen actualizado');
+  const h = hoja(estado, 'Resumen de métricas');
+  const valores = h.getRange(1, 1, h.getLastRow(), 9).getValues();
+  const buscar = (et) => valores.find((f) => f[0] === et);
+  assert.equal(buscar('Visitas')[1], 2);
+  assert.equal(buscar('Sesiones únicas (pestañas del navegador)')[1], 2);
+  assert.equal(buscar('Escaneos de QR (probables)')[1], 1);
+  assert.equal(buscar('Clics en WhatsApp')[1], 1);
+  assert.deepEqual(buscar('Luna Cerámica').slice(1), ['k7m2qx', 2, 2, 1, 1, 0, 0, 0]);
+  assert.ok(valores.some((f) => f[0] === 'Por día'));
+  assert.ok(!valores.flat().some((v) => typeof v === 'string' && v.startsWith('=')), 'sin fórmulas');
+  assert.equal(valores.filter((f) => f[0] === 'Totales').length, 1, 'al repetir no se duplica');
+  // Sin métricas todavía también funciona.
+  const otro = nuevoEntorno();
+  otro.ctx.configurar();
+  otro.ctx.actualizarResumenMetricas();
+  assert.ok(hoja(otro.estado, 'Resumen de métricas').getRange(1, 1, 40, 1).getValues().flat().includes('Todavía no hay visitas.'));
+});
+
+test('doGet no entrega nada de las métricas', () => {
+  const { ctx } = entornoConFicha();
+  doPost(ctx, { accion: 'medir', eventos: [evento()] });
+  assert.ok(!JSON.stringify(doGet(ctx)).includes(SESION));
 });

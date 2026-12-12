@@ -320,3 +320,199 @@ test('el QR de /ikigai apunta a su URL fija y está en la hoja de tarjetas', asy
   assert.match(await p.textContent('.qr-llamado'), /Comunidad IKIGAI/);
   assert.equal(await p.getAttribute('a[download]', 'href'), '/qr/ikigai.png');
 });
+
+// ------------------------------------------------------------ métricas anónimas (estaticos/medir.js)
+
+/** Todos los eventos recibidos por el Apps Script falso. */
+const eventosRecibidos = () => fake.metricas.flatMap((m) => m.eventos);
+
+/** Espera a que llegue un evento que cumpla `cond` (las métricas salen en lotes, al rato). */
+async function esperarEvento(cond, ms = 6000) {
+  const fin = Date.now() + ms;
+  while (Date.now() < fin) {
+    const e = eventosRecibidos().find(cond);
+    if (e) return e;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  assert.fail('no llegó el evento esperado. Llegaron: ' + JSON.stringify(eventosRecibidos().slice(-8)));
+}
+
+/** La sesión anónima de la pestaña. */
+const sesionDe = (pg) => pg.evaluate(() => sessionStorage.getItem('mercadito-sesion'));
+
+test('métricas: visitar una ficha directo (como un QR) manda "vista" con su código y origen directo', async () => {
+  const pg = await ctx.newPage();
+  await pg.goto(base + '/e/k7m2qx');
+  const sesion = await sesionDe(pg);
+  assert.match(sesion, /^[a-z0-9]{12}$/);
+  const v = await esperarEvento((e) => e.sesion === sesion && e.evento === 'vista');
+  assert.equal(v.pagina, 'ficha');
+  assert.equal(v.codigo, 'k7m2qx');
+  assert.equal(v.origen, 'directo');
+  assert.equal(v.dispositivo, 'movil');
+  assert.equal(typeof v.t, 'number');
+  assert.deepEqual(Object.keys(v).sort(), ['codigo', 'detalle', 'dispositivo', 'evento', 'origen', 'pagina', 'sesion', 't']);
+  await pg.close();
+});
+
+test('métricas: desde Instagram se guarda solo "instagram", nunca la dirección', async () => {
+  const pg = await ctx.newPage();
+  await pg.goto(base + '/e/h3rz5d', { referer: 'https://l.instagram.com/?u=https%3A%2F%2Fmercadito.ikigaiwoman.cl%2Fe%2Fh3rz5d&e=SECRETO123' });
+  assert.match(await pg.evaluate(() => document.referrer), /instagram/);
+  const sesion = await sesionDe(pg);
+  const v = await esperarEvento((e) => e.sesion === sesion && e.evento === 'vista');
+  assert.equal(v.origen, 'instagram');
+  const crudo = fake.metricas.map((m) => m.crudo).join('\n');
+  assert.doesNotMatch(crudo, /SECRETO123|l\.instagram\.com|https?:/);
+  await pg.close();
+});
+
+test('métricas: del índice a una ficha manda "ficha_desde_indice" y la vista queda como interna', async () => {
+  const pg = await ctx.newPage();
+  await pg.goto(base + '/');
+  const sesion = await sesionDe(pg);
+  await esperarEvento((e) => e.sesion === sesion && e.evento === 'vista' && e.pagina === 'indice');
+  await pg.click('a.tarjeta[href="/e/k7m2qx"]');
+  await pg.waitForURL(base + '/e/k7m2qx');
+  const clic = await esperarEvento((e) => e.sesion === sesion && e.evento === 'ficha_desde_indice');
+  assert.equal(clic.codigo, 'k7m2qx');
+  assert.equal(await sesionDe(pg), sesion, 'la misma pestaña sigue en la misma sesión');
+  const v = await esperarEvento((e) => e.sesion === sesion && e.evento === 'vista' && e.pagina === 'ficha');
+  assert.equal(v.origen, 'interno');
+  await pg.close();
+});
+
+test('métricas: WhatsApp, "Copiar datos" y el botón del RUT mandan su evento', async () => {
+  const pg = await ctx.newPage();
+  // Que el clic en WhatsApp no salga a internet.
+  await pg.route('https://wa.me/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>wa</p>' }));
+  await pg.goto(base + '/e/k7m2qx');
+  const sesion = await sesionDe(pg);
+  await pg.click('button.copiar');
+  await pg.click('button[aria-label="Copiar rut"]');
+  const copia = await esperarEvento((e) => e.sesion === sesion && e.evento === 'copiar' && e.detalle === 'todo');
+  assert.equal(copia.codigo, 'k7m2qx');
+  await esperarEvento((e) => e.sesion === sesion && e.evento === 'copiar' && e.detalle === 'rut');
+  // El clic que saca de la página: el evento sale igual (keepalive).
+  await pg.click('a[data-contacto="whatsapp"]');
+  await pg.waitForURL(/wa\.me/);
+  const wa = await esperarEvento((e) => e.sesion === sesion && e.evento === 'contacto');
+  assert.equal(wa.detalle, 'whatsapp');
+  assert.equal(wa.codigo, 'k7m2qx');
+  await pg.close();
+});
+
+test('métricas: el buscador manda cuántos resultados hubo, nunca lo escrito', async () => {
+  const pg = await ctx.newPage();
+  await pg.goto(base + '/');
+  const sesion = await sesionDe(pg);
+  await pg.type('#buscar', 'ceramica', { delay: 40 });
+  const b = await esperarEvento((e) => e.sesion === sesion && e.evento === 'buscar');
+  assert.equal(b.detalle, '1');
+  await new Promise((ok) => setTimeout(ok, 1500));
+  assert.equal(eventosRecibidos().filter((e) => e.sesion === sesion && e.evento === 'buscar').length, 1, 'una búsqueda, no una por letra');
+  assert.doesNotMatch(fake.metricas.map((m) => m.crudo).join('\n'), /ceramica|cer[aá]m/i);
+  await pg.close();
+});
+
+test('métricas: /ikigai cuenta la tarjeta vista y la inscripción, sin el correo', async () => {
+  const pg = await paginaIkigai();
+  const sesion = await sesionDe(pg);
+  const v = await esperarEvento((e) => e.sesion === sesion && e.evento === 'vista');
+  assert.deepEqual([v.pagina, v.codigo], ['ikigai', 'ikigai']);
+  await pg.locator('.club-form').scrollIntoViewIfNeeded();
+  await esperarEvento((e) => e.sesion === sesion && e.evento === 'comunidad' && e.detalle === 'tarjeta');
+  await llenar(pg, { correo: 'metricas.privadas@ejemplo.cl', nombre: 'Eva' });
+  await pg.click('.club-enviar');
+  await pg.waitForSelector('.club-listo:not([hidden])');
+  await esperarEvento((e) => e.sesion === sesion && e.evento === 'comunidad' && e.detalle === 'inscripcion');
+  const crudo = fake.metricas.map((m) => m.crudo).join('\n');
+  assert.doesNotMatch(crudo, /@|metricas\.privadas|Eva/);
+  await pg.close();
+});
+
+test('métricas: sin cookies, ni en el sitio ni en los pedidos al script', async () => {
+  const pg = await ctx.newPage();
+  await pg.goto(base + '/e/k7m2qx');
+  await pg.click('button.copiar');
+  const sesion = await sesionDe(pg);
+  await esperarEvento((e) => e.sesion === sesion && e.evento === 'copiar');
+  assert.equal(await pg.evaluate(() => document.cookie), '');
+  assert.deepEqual(await ctx.cookies(), []);
+  assert.ok(fake.metricas.length > 0);
+  assert.ok(fake.metricas.every((m) => m.cookie === ''), 'ningún pedido lleva cookies');
+  await pg.close();
+});
+
+test('métricas: los 404 y los "no disponible" se cuentan sin guardar la dirección', async () => {
+  const pg = await ctx.newPage();
+  await pg.goto(base + '/no-existe-esta-ruta-privada');
+  const sesion = await sesionDe(pg);
+  const v = await esperarEvento((e) => e.sesion === sesion && e.evento === 'vista');
+  assert.deepEqual([v.pagina, v.codigo], ['404', '']);
+  await pg.goto(base + '/e/q9zz4a');
+  const nd = await esperarEvento((e) => e.sesion === sesion && e.pagina === 'no_disponible');
+  assert.equal(nd.codigo, 'q9zz4a');
+  assert.doesNotMatch(fake.metricas.map((m) => m.crudo).join('\n'), /no-existe-esta-ruta-privada/);
+  await pg.close();
+});
+
+test('métricas: las tarjetas QR no se miden', async () => {
+  const html = await readFile('dist/qr/k7m2qx.html', 'utf8');
+  assert.doesNotMatch(html, /medir\.js/);
+  assert.match(await readFile('dist/e/k7m2qx.html', 'utf8'), /medir\.js/);
+});
+
+test('métricas: si el script falla o no hay red, la página funciona igual', async () => {
+  for (const modo of ['sin-red', 'error-500']) {
+    const pg = await ctx.newPage();
+    const errores = [];
+    pg.on('pageerror', (e) => errores.push(e.message));
+    await pg.route(endpoint + '**', (r) => (modo === 'sin-red' ? r.abort('internetdisconnected') : r.fulfill({ status: 500, contentType: 'text/html', body: '<html>Error</html>' })));
+    await pg.goto(base + '/e/k7m2qx');
+    await pg.click('button.copiar');
+    await pg.waitForSelector('.aviso.visible');
+    assert.equal(await pg.evaluate(() => navigator.clipboard.readText()), 'Nombre: Josefina Andrea Rivas Soto\nRUT: 16.543.210-K\nBanco: Banco de Chile\nTipo de cuenta: Cuenta corriente\nNúmero de cuenta: 001234567809\nCorreo: pagos@lunaceramica.cl');
+    await pg.goto(base + '/');
+    await pg.fill('#buscar', 'ceramica');
+    assert.equal(await pg.$$eval('.grilla li:not([hidden])', (l) => l.length), 1);
+    await new Promise((ok) => setTimeout(ok, 1500));
+    assert.deepEqual(errores, [], modo);
+    await pg.close();
+  }
+});
+
+test('métricas: sin endpoint (vista previa) no manda nada y la página funciona', async () => {
+  const pg = await ctx.newPage();
+  const errores = [];
+  const pedidos = [];
+  pg.on('pageerror', (e) => errores.push(e.message));
+  pg.on('request', (r) => { if (r.url().startsWith(endpoint)) pedidos.push(r.url()); });
+  // La misma página, pero como la genera el build sin MERCADITO_ENDPOINT.
+  await pg.route(base + '/e/k7m2qx', async (r) => {
+    const res = await r.fetch();
+    const html = (await res.text()).replace(/data-endpoint="[^"]*"/, 'data-endpoint=""');
+    await r.fulfill({ response: res, body: html });
+  });
+  await pg.goto(base + '/e/k7m2qx');
+  assert.match(await pg.content(), /medir\.js[^>]*data-endpoint=""/);
+  await pg.click('button.copiar');
+  await pg.waitForSelector('.aviso.visible');
+  await new Promise((ok) => setTimeout(ok, 1500));
+  assert.deepEqual(pedidos, []);
+  assert.deepEqual(errores, []);
+  assert.equal(await pg.evaluate(() => typeof window.mercaditoMedir), 'undefined');
+  await pg.close();
+  // Y el build sin endpoint deja el atributo vacío.
+  const { paginaFicha } = await import('../src/plantillas.mjs');
+  const { normalizar } = await import('../src/datos.mjs');
+  const { ficha } = normalizar({ codigo: 'abcdef', nombre: 'Prueba' });
+  assert.match(paginaFicha(ficha, { sitio: SITIO, versionAssets: 'x', endpoint: '' }), /data-endpoint=""/);
+});
+
+test('el pie avisa que las visitas se miden de forma anónima', async () => {
+  for (const r of ['/', '/e/k7m2qx', '/ikigai']) {
+    await p.goto(base + r);
+    assert.equal((await p.textContent('.pie-privacidad')).trim(), 'Medimos las visitas de forma anónima, sin cookies.');
+  }
+});

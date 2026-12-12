@@ -53,9 +53,13 @@ export function crearServidor() {
  *   contiene "falla"    responde 500 con una página HTML, como Google cuando algo se cae
  *
  * `inscritos` guarda lo recibido, para revisarlo en las pruebas.
+ *
+ * Las métricas (accion "medir") quedan en `metricas`: un elemento por pedido,
+ * con el cuerpo tal cual llegó (`crudo`), los eventos y si traía cookies.
  */
 export function crearEndpointPrueba() {
   const inscritos = [];
+  const metricas = [];
   const respuestas = new Map();
   let n = 0;
   const srv = createServer((req, res) => {
@@ -70,6 +74,11 @@ export function crearEndpointPrueba() {
           d = JSON.parse(cuerpo);
         } catch {
           /* cuerpo roto: responde como el script */
+        }
+        if (d.accion === 'medir') {
+          metricas.push({ crudo: cuerpo, eventos: Array.isArray(d.eventos) ? d.eventos : [], cookie: req.headers.cookie || '' });
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' });
+          return res.end(JSON.stringify({ ok: true }));
         }
         const correo = String(d.correo || '').trim().toLowerCase();
         const cors = correo.includes('sincors') ? {} : { 'access-control-allow-origin': '*' };
@@ -102,6 +111,7 @@ export function crearEndpointPrueba() {
     res.writeHead(404, { 'content-type': 'text/plain' }).end('No encontrado');
   });
   srv.inscritos = inscritos;
+  srv.metricas = metricas;
   return srv;
 }
 

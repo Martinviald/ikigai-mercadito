@@ -86,6 +86,34 @@ cambia nunca.
 - Los datos de la página de IKIGAI (misión, Instagram, web) no están en la
   planilla: para cambiarlos, escríbele a Martín.
 
+## Métricas: cuántas visitas tuvo el mercadito
+
+El sitio anota cada visita y cada botón que se usa, sin saber quién es la
+persona: no usa cookies, no guarda correos ni nada que la identifique.
+
+- **Dónde quedan:** en la hoja **Métricas**, una fila por cosa que pasó (una
+  visita, un clic en WhatsApp, un "Copiar datos"…). No hace falta mirarla ni
+  editarla: la llena el sitio.
+- **Para verlas resumidas:** usa **IKIGAI → Actualizar resumen de métricas**.
+  Se arma la hoja **Resumen de métricas** con:
+  - los **totales**: visitas, sesiones, escaneos de QR, clics en WhatsApp,
+    Instagram y web, datos copiados e inscripciones a la Comunidad IKIGAI;
+  - una tabla **por emprendimiento**, de la más visitada a la menos;
+  - una tabla **por día**.
+- El resumen no se actualiza solo: vuelve a usar el menú cuando quieras ver
+  los números al día. Puedes hacerlo las veces que quieras.
+- **Qué significa cada número:**
+  - *Visitas:* cuántas veces se abrió una página del sitio.
+  - *Sesiones:* cuántas pestañas distintas del navegador. Una persona que mira
+    cinco fichas en la misma pestaña cuenta como una sesión.
+  - *Escaneos de QR (probables):* visitas que llegaron directo a una ficha, sin
+    pasar por otra página. Casi siempre es alguien que escaneó el QR, pero
+    también cuenta quien abrió un enlace guardado.
+  - *Copias:* cuántas veces se usó "Copiar datos" o los botones para copiar el
+    RUT, el número de cuenta o el correo.
+- Para compartir los números con una emprendedora, copia su fila de la tabla
+  por emprendimiento.
+
 ## Algo no funciona
 
 - **El menú IKIGAI no aparece:** recarga la planilla y espera unos segundos.
